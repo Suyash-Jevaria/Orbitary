@@ -1,5 +1,7 @@
 # ---- private: never commit ----
 private/
+notes/
+CLAUDE.md
 data/
 demo-data/
 launch/
