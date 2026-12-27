@@ -97,7 +97,7 @@ def start_signin():
             p = urllib.parse.parse_qs(u.query)
             ok, msg = False, ""
             if (p.get("state") or [""])[0] != SIGNIN["state"]:
-                msg = "This sign-in link is stale. Press Connect Google in Orbitary again."
+                msg = "This sign-in link is stale. Press Connect Google in " + config.NAME + " again."
             elif p.get("error"):
                 msg = "Google sign-in was cancelled."
             else:
@@ -107,9 +107,9 @@ def start_signin():
                 except Exception as e:
                     msg = f"Sign-in failed: {e}"
             SIGNIN.update(status="done" if ok else "error", detail="" if ok else msg, state=None)
-            page = ("<!doctype html><meta charset=utf-8><title>Orbitary</title><body style='background:#000;color:#eee;"
+            page = ("<!doctype html><meta charset=utf-8><title>" + config.NAME + "</title><body style='background:#000;color:#eee;"
                     "font:15px Segoe UI,sans-serif;display:grid;place-items:center;height:90vh'><div style='text-align:center'>"
-                    "<div style='font:600 13px Consolas,monospace;letter-spacing:.45em'>ORBITARY</div><p>"
+                    "<div style='font:600 13px Consolas,monospace;letter-spacing:.45em'>" + config.NAME.upper() + "</div><p>"
                     + html.escape(msg) + "</p></div>").encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")

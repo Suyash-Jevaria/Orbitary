@@ -10,7 +10,7 @@ from datetime import datetime
 
 from . import agent, config, db, monitor, vault
 
-HELP = ("I'm Orbitary, running on your PC. Ask about your calendar, email, notes and to-dos, have me text someone, "
+HELP = (f"I'm {config.NAME}, running on your PC. Ask about your calendar, email, notes and to-dos, have me text someone, "
         "or look things up.\n\n/new - start a fresh conversation\n/memory - what I remember about you\n"
         "/images on, /images off - the Image maker\n\nPhotos: add a caption to say what to do. \"Add this to my calendar\" "
         "or a question reads the photo; \"make it night time\" edits it; no caption saves a business card to People.")

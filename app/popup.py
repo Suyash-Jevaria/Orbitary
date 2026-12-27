@@ -140,7 +140,7 @@ class Card:
             try:
                 r = api("/api/inbox/act", {"action": action, "where": "popup"}, timeout=60)
             except Exception:
-                r = {"ok": False, "text": "Orbitary isn't answering."}
+                r = {"ok": False, "text": "The app isn't answering."}
             self.app.results.append((self, action, before, r))
         threading.Thread(target=go, daemon=True).start()
 

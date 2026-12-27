@@ -662,7 +662,7 @@ def event_from_text(text):
     if verdict == "same":
         return {"ok": True, "action_id": None, "message": f"Already on your calendar: {match[0]}"}
     when = start.strftime("%a %b %d").replace(" 0", " ") + ("" if all_day else ", " + both_times(start, other))
-    desc = f"Added by Orbitary from your selection: \"{text[:200]}\""
+    desc = f"Added by {config.NAME} from your selection: \"{text[:200]}\""
     if other and not all_day:
         desc += f"\nTime given as {start.astimezone(other).strftime('%I:%M %p').lstrip('0')} {zone_label(other)}."
     args = {"title": title, "start": start.isoformat(), "end": end.isoformat() if end else None, "all_day": all_day,

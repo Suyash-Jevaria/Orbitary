@@ -11,8 +11,8 @@ from html import unescape
 from . import config, db
 
 DOCS = os.path.join(os.path.expanduser("~"), "Documents")
-LIBRARY = os.path.join(DOCS, "Orbitary Library")
-RESEARCH = os.path.join(DOCS, "Orbitary Research")
+LIBRARY = os.path.join(DOCS, config.NAME + " Library")
+RESEARCH = os.path.join(DOCS, config.NAME + " Research")
 TYPES = {".pdf", ".docx", ".txt", ".md", ".html", ".htm"}
 CHUNK, OVERLAP = 1400, 200
 os.makedirs(LIBRARY, exist_ok=True)

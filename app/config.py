@@ -17,18 +17,37 @@ SETTINGS_FILE = os.path.join(DATA, "settings.json")
 os.makedirs(DATA, exist_ok=True)
 os.makedirs(LOGS, exist_ok=True)
 
-HOST, PORT = "127.0.0.1", 8196 if DEMO else 8195
+# ---- this PC's own settings: the private folder, never pushed (see docs/PRIVATE.md). No folder = plain Orbitary.
+PRIVATE = os.path.join(ROOT, "private")
+
+
+def _private(name):
+    if DEMO:
+        return {}
+    try:
+        with open(os.path.join(PRIVATE, name), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+APP = _private("app.json")          # name, ports, folders, defaults
+ENGINE = _private("engine.json")    # fixed launch settings; empty = engine.py works them out from the PC
+PROMPTS = _private("prompts.json")  # personal lines added to (or replacing) built-in prompts
+NAME = APP.get("name") or "Orbitary"
+
+HOST, PORT = "127.0.0.1", 8196 if DEMO else int(APP.get("port") or 8195)
 APP_URL = f"http://{HOST}:{PORT}"
 os.environ["ORBITARY_PORT"] = str(PORT)                    # for the popup helper
 
 # ---- the AI (llama.cpp): the program is in ai\\llama, the model files in ai\\model. Setup downloads both.
-AI = os.path.join(ROOT, "ai")
+AI = APP.get("ai") or os.path.join(ROOT, "ai")
 # A renamed copy of llama-server.exe, so Task Manager shows a clear name (same program; it loads the DLLs beside it).
-LLAMA_EXE = os.path.join(AI, "llama", "Orbitary Engine.exe")
+LLAMA_EXE = os.path.join(AI, "llama", APP.get("engine_exe") or "Orbitary Engine.exe")
 LLAMA_DIR = os.path.join(AI, "model")
-LLAMA_PORT = 8181
+LLAMA_PORT = int(APP.get("llama_port") or 8181)
 LLAMA_URL = f"http://127.0.0.1:{LLAMA_PORT}"
-CTX = 32768
+CTX = int(ENGINE.get("ctx") or 32768)
 KVCACHE = os.path.join(DATA, "kvcache")      # already-read instructions, saved so a restart skips reading them again
 
 
@@ -45,7 +64,8 @@ LEVEL_HELP = {"off": "No thinking. Fastest replies. Fine for most things.",
               "xhigh": "Thinks as long as it needs. Best answers; can take a minute or more."}
 THINK_HEADROOM = {"off": 0, "low": 1500, "high": 4000, "xhigh": 8000}
 
-DEFAULTS = {"reasoning": "off", "image_mode": False, "tz_label": time.tzname[time.daylight], "home_airports": "not set (ask the user)"}
+DEFAULTS = {"reasoning": "off", "image_mode": False, "tz_label": time.tzname[time.daylight], "home_airports": "not set (ask the user)",
+            **APP.get("defaults", {})}
 
 
 def settings():

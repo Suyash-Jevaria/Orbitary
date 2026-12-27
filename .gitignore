@@ -1,4 +1,5 @@
 # ---- private: never commit ----
+private/
 data/
 demo-data/
 launch/

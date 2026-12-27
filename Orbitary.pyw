@@ -95,7 +95,8 @@ def main():
         start_workers()
         from app import setup, update
         threading.Thread(target=setup.carry_on, daemon=True).start()  # a download that was running when it closed
-        threading.Thread(target=update.worker, daemon=True).start()   # looks for a new version once a day
+        if config.APP.get("updates", True):
+            threading.Thread(target=update.worker, daemon=True).start()   # looks for a new version once a day
     if app_window:                                                    # one real app window (one taskbar icon)
         def quit_watch():
             server.wait_for_quit()

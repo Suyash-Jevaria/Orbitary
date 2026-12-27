@@ -19,6 +19,11 @@ _NAME = re.compile(r"\{([a-z_]+)\}")
 
 
 def add(pid, group, title, help_, text):
+    text = config.PROMPTS.get("replace", {}).get(pid) or text
+    if config.NAME != "Orbitary":
+        text = text.replace("Orbitary", config.NAME)
+    if config.PROMPTS.get("add", {}).get(pid):
+        text = text.rstrip() + "\n" + config.PROMPTS["add"][pid]
     ITEMS[pid] = {"group": group, "title": title, "help": help_, "text": text}
 
 

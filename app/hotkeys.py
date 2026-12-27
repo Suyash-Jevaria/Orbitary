@@ -423,7 +423,7 @@ def stash(text):
 # ---------------------------------------------------------------- actions (hotkeys and the Shortcut Wheel)
 def _popup(key, title, lines, buttons=(), busy=False, color="blue"):
     from . import notify
-    notify.popup("wheel-" + key, title, lines, list(buttons), color=color, label="ORBITARY", busy=busy)
+    notify.popup("wheel-" + key, title, lines, list(buttons), color=color, label=config.NAME.upper(), busy=busy)
 
 
 def _window_text():

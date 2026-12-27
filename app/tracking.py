@@ -172,7 +172,7 @@ def where_was_i(since):
     seen, out = set(), []
     for r in rows:
         k = _clean_title(r["app"], r["title"])
-        if k not in seen and (r["s"] or 0) >= 20 and not re.search(r"Orbitary|Program Manager|Task Switching", k):
+        if k not in seen and (r["s"] or 0) >= 20 and not re.search(r"Orbitary|" + re.escape(config.NAME) + r"|Program Manager|Task Switching", k):
             seen.add(k)
             out.append(k)
     return out[:4]

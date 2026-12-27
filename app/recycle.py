@@ -47,7 +47,7 @@ def chat_history():
             sess = r["session"]
             lines.append(f"\n===== Conversation {sess} =====\n")
         lines.append(f"[{r['ts']}] {r['role']} ({r['source']}):\n{r['text']}\n")
-    name = _save_and_recycle("Orbitary chat history", "".join(lines).lstrip())
+    name = _save_and_recycle(config.NAME + " chat history", "".join(lines).lstrip())
     db.run("DELETE FROM messages")
     db.run("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')")
     db.kv_set("chat_titles", {})                           # names given to past chats
@@ -83,7 +83,7 @@ def image_history():
                    f"{'EDIT' if j['edit'] else 'NEW'} {j['status']} {j.get('file') or ''}\n{j['prompt']}\n")
     if pic_lines:
         out.append("\nFrom the app log:\n" + "".join(pic_lines))
-    name = _save_and_recycle("Orbitary image prompts", "".join(out))
+    name = _save_and_recycle(config.NAME + " image prompts", "".join(out))
     for k, j in list(imagegen.JOBS.items()):
         if j["status"] not in ("queued", "generating"):
             imagegen.JOBS.pop(k, None)
@@ -119,7 +119,7 @@ def autopilot_history():
     out += [f"[{r['day']}] {r['minutes']} min: {r['data']} {r['recap']}\n" for r in days]
     out.append("\n\nActivity names\n")
     out += [f"{r['label']} ({r['kind']}): {r['key']}\n" for r in names]
-    name = _save_and_recycle("Orbitary autopilot notes", "".join(out))
+    name = _save_and_recycle(config.NAME + " autopilot notes", "".join(out))
     db.run("DELETE FROM screen_notes")
     db.run("INSERT INTO screen_fts(screen_fts) VALUES('rebuild')")
     db.run("DELETE FROM activity")

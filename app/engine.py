@@ -209,6 +209,11 @@ def _have(f):
         return False
 
 
+def _fill(x):
+    """{AI}, {DATA} and {LLAMA_PORT} in private\\engine.json become this PC's paths and port."""
+    return str(x).replace("{AI}", config.AI).replace("{DATA}", config.DATA).replace("{LLAMA_PORT}", str(config.LLAMA_PORT))
+
+
 def has_engine():
     return os.path.isfile(config.LLAMA_EXE)
 
@@ -219,15 +224,21 @@ def has_model(key):
 
 def chosen():
     """The model in use: the one picked in Setup, or whichever is downloaded."""
+    if config.ENGINE:
+        return config.ENGINE.get("key") or "full"
     k = config.settings().get("model")
     return k if has_model(k) else next((m for m in MODELS if has_model(m)), None)
 
 
 def installed():
+    if config.ENGINE:
+        return has_engine() and os.path.isfile(_fill(config.ENGINE.get("model", "")))
     return has_engine() and chosen() is not None
 
 
 def vision_ready():
+    if config.ENGINE:
+        return bool(config.ENGINE.get("vision")) and os.path.isfile(_fill(config.ENGINE["vision"]))
     v = (MODELS.get(chosen()) or {}).get("vision")
     return bool(v) and _have(v)
 
@@ -292,8 +303,23 @@ def other_device():
     return next((d for d, name in found if not re.search(r"llvmpipe|software|basic render", name, re.I)), "")
 
 
+def fixed_args(vision=False):
+    """private\\engine.json: exactly these settings, never changed by the app (no step-down, no card detection)."""
+    e = config.ENGINE
+    ENV.clear()
+    ENV.update(e.get("env") or {})
+    NOW.update(ctx=config.CTX, on=e.get("on") or "this PC's own settings")
+    config.log("engine: fixed settings from private\\engine.json")
+    a = [_fill(x) for x in e["args"]]
+    if vision and vision_ready():
+        return a + [_fill(x) for x in e.get("vision_args", [])]
+    return a + ["--no-mmproj-auto"]
+
+
 def args(vision=False):
     """The full command line for llama-server on this PC."""
+    if config.ENGINE:
+        return fixed_args(vision)
     add_runtime()
     key, step = chosen(), int(config.settings().get("engine_step") or 0)
     both = pair() if key == "full" else []
@@ -337,6 +363,8 @@ def args(vision=False):
 
 def step_down():
     """Two cards become one, then ask for less graphics memory each time. False when there's nothing left to give up."""
+    if config.ENGINE:                                    # this PC's own settings are never changed by the app
+        return False
     n = int(config.settings().get("engine_step") or 0)
     if n >= LAST_STEP + (1 if chosen() == "full" and pair() else 0):
         return False

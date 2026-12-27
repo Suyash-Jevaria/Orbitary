@@ -255,7 +255,7 @@ def _norm(line):
     return re.sub(r"\s+", " ", line).strip()
 
 
-OWN_TITLES = ("orbitary", "autopilot", "habits", "suggestions", "inbox", "image maker", "screen solve",
+OWN_TITLES = ("orbitary", config.NAME.lower(), "autopilot", "habits", "suggestions", "inbox", "image maker", "screen solve",
               "research desk", "researching")
 
 
@@ -265,12 +265,12 @@ def ignored(app, title, s=None):
     a, t = (app or "").lower(), (title or "").lower().strip()
     if a in [x.lower() for x in s["ignore_apps"]]:
         return f"{app} is on the ignore list"
-    if a in ("chrome.exe", "msedge.exe") and (t in OWN_TITLES or t.startswith("orbitary")):
+    if a in ("chrome.exe", "msedge.exe") and (t in OWN_TITLES or t.startswith(("orbitary", config.NAME.lower()))):
         return "that's Orbitary's own window"
     words = [w.lower() for w in s.get("ignore_titles", DEFAULTS["ignore_titles"]) if w.strip()]
     if any(w in t for w in words) or re.match(r"^[\w.-]+/[\w.-]+( at [\w./-]+)?( [-·:|] |$)", t):
         return "code and docs pages are on the ignore list"
-    if a in ("pythonw.exe", "python.exe", "orbitary engine.exe", "explorer.exe", "searchhost.exe", "shellexperiencehost.exe",
+    if a in ("pythonw.exe", "python.exe", "orbitary engine.exe", os.path.basename(config.LLAMA_EXE).lower(), "explorer.exe", "searchhost.exe", "shellexperiencehost.exe",
              "startmenuexperiencehost.exe", "lockapp.exe") or not t:
         return "nothing to read there"
     return ""

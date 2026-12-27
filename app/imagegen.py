@@ -17,7 +17,7 @@ from . import agent, config, llm
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 DIR = os.path.join(config.AI, "image")
-EXE = os.path.join(DIR, "sdcpp", "orbitary-image.exe")
+EXE = os.path.join(DIR, "sdcpp", config.APP.get("image_exe") or "orbitary-image.exe")
 MODELS = os.path.join(DIR, "models")
 FILES = {
     "diffusion": os.path.join(MODELS, "qwen-image-2.1-omni-Q4_K_M.gguf"),
@@ -31,7 +31,7 @@ PORT = 8182
 URL = f"http://127.0.0.1:{PORT}"
 # Image model on the RTX 2060, text encoder on the GTX 1660 (it runs once per picture). See ai\NOTES.md.
 BACKEND = "diffusion=cuda0,vae=cuda0,te=cuda1"
-OUT = os.path.join(os.path.expanduser("~"), "Documents", "Orbitary Images")
+OUT = os.path.join(os.path.expanduser("~"), "Documents", config.NAME + " Images")
 HIDDEN = os.path.join(OUT, "Non P")             # pictures moved out of the gallery (shown only with "Show Non P")
 SIZES = {"square": (1024, 1024), "portrait": (832, 1216), "landscape": (1216, 832),
          "small": (768, 768)}

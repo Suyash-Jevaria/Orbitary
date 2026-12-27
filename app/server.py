@@ -109,6 +109,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, code, obj, ctype="application/json; charset=utf-8"):
         data = obj if isinstance(obj, bytes) else json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8")
+        if config.NAME != "Orbitary" and ctype.startswith("text/html"):
+            data = data.replace(b"Orbitary", config.NAME.encode("utf-8")).replace(b"ORBITARY", config.NAME.upper().encode("utf-8"))
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
@@ -124,7 +126,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _file(self, name, ctype):
         with open(os.path.join(config.UI, name), "rb") as f:
-            self._send(200, f.read(), ctype)
+            body = f.read()
+        if config.NAME != "Orbitary" and not ctype.startswith(("image/", "text/html")):
+            body = body.replace(b"Orbitary", config.NAME.encode("utf-8")).replace(b"ORBITARY", config.NAME.upper().encode("utf-8"))
+        self._send(200, body, ctype)
 
     def do_GET(self):
         if not self._trusted():

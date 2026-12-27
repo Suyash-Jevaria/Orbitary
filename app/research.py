@@ -363,7 +363,7 @@ def worker():
             title, ver, md = _run(rid)
             from . import schedule
             schedule.deliver(f"📚 Research brief ready (v{ver['v']}): {title}\n{len(ver['sources'])} sources. "
-                             f"Open it in Orbitary window (Research), or the file in Documents\\Orbitary Research.")
+                             f"Open it in the {config.NAME} window (Research), or the file in Documents\\{config.NAME} Research.")
         except Exception as e:
             LIVE.pop(rid, None)
             config.log("research failed #", rid, type(e).__name__, e)
@@ -377,7 +377,7 @@ def _safe(s):
 
 def markdown(rec, ver):
     lines = [f"# {ver['title']}", "", f"*{ver['created_long']} · research brief · version {ver['v']} · "
-             f"{len(ver['sources'])} sources · Orbitary (Qwen4)*", "", f"**Request:** {rec['topic']}", ""]
+             f"{len(ver['sources'])} sources · {config.NAME} (Qwen4)*", "", f"**Request:** {rec['topic']}", ""]
     if rec.get("selection"):
         lines += ["**From your paper:**", "", "> " + rec["selection"].replace("\n", "\n> "), ""]
     if ver.get("changes"):

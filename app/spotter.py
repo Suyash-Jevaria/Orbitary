@@ -346,7 +346,7 @@ def handle(it, item):
         title = it["title"] if it["kind"] == "event" else f"Due: {it['title']}" if not it["title"].lower().startswith("due") \
             else it["title"]
         when = start.strftime("%a %b %d").replace(" 0", " ") + ("" if all_day else ", " + tz.both_times(start, other))
-        desc = f"Added by Orbitary Autopilot from {item['app']}: \"{(it.get('quote') or '')[:200]}\""
+        desc = f"Added by {config.NAME} Autopilot from {item['app']}: \"{(it.get('quote') or '')[:200]}\""
         if other and not all_day:
             desc += f"\nTime given as {start.astimezone(other).strftime('%I:%M %p').lstrip('0')} {tz.zone_label(other)}."
         args = {"title": title, "start": start.isoformat(), "end": end.isoformat() if end else None, "all_day": all_day,
@@ -468,7 +468,7 @@ def hold(fid, i, where):
     t = times[int(i)]
     title = r["title"] + (f" with {d['with']}" if d.get("with") and d["with"].lower() not in r["title"].lower() else "")
     args = {"title": title, "start": t["start"], "end": t["end"], "all_day": False, "location": "",
-            "description": f"Held by Orbitary Autopilot (suggested from {d.get('app', 'a chat')})"}
+            "description": f"Held by {config.NAME} Autopilot (suggested from {d.get('app', 'a chat')})"}
     row = db.add_action("calendar_add", args, f"Add event: {title}", t["label"])
     ok, text = telegram.decide(row["id"], "approve", where)
     if ok:

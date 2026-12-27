@@ -21,8 +21,9 @@ def chrome():
 
 
 # One window per kind: opening one that's already open brings it to the front instead of making another.
-TITLES = {"/": "Orbitary", "/autopilot": "Autopilot", "/images": "Image maker", "/habits": "Habits",
-          "/research": "Orbitary: Research", "/about": "Orbitary: About me", "/instructions": "Orbitary: Instructions", "/solve": "Screen Solve"}
+TITLES = {"/": config.NAME, "/autopilot": "Autopilot", "/images": "Image maker", "/habits": "Habits",
+          "/research": config.NAME + ": Research", "/about": config.NAME + ": About me", "/instructions": config.NAME + ": Instructions",
+          "/solve": "Screen Solve"}
 SIZES = {"/": (1320, 880), "/autopilot": (760, 860), "/images": (900, 900), "/habits": (720, 860),
          "/research": (980, 860), "/about": (720, 720), "/instructions": (980, 860)}
 
@@ -188,7 +189,7 @@ def _own_hwnd():
             n = user32.GetWindowTextLengthW(h)
             b = ctypes.create_unicode_buffer(n + 1)
             user32.GetWindowTextW(h, b, n + 1)
-            if b.value == "Orbitary":
+            if b.value == config.NAME:
                 found.append(h)
                 return False
         return True
@@ -278,7 +279,7 @@ def _taskbar_identity(hwnd):
         os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     keep = []
     for pid, text in ((5, APP_ID),                                                    # ID
-                      (4, "Orbitary"),                                               # RelaunchDisplayNameResource
+                      (4, config.NAME),                                               # RelaunchDisplayNameResource
                       (3, ico + ",0"),                                                # RelaunchIconResource
                       (2, f'"{exe}" "{os.path.join(config.ROOT, "Orbitary.pyw")}"')):   # RelaunchCommand
         buf = ctypes.create_unicode_buffer(text)
@@ -314,7 +315,7 @@ def run_main(url, hidden=False, minimized=False):
     # Qwen4 fills both graphics cards: draw the window on the CPU (GPU drawing flashed black in Chrome before).
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu --disable-gpu-compositing")
     width, height = _open_size()
-    w = webview.create_window("Orbitary", url, width=width, height=height, min_size=(min(900, width), min(600, height)), hidden=hidden, minimized=minimized, maximized=not (hidden or minimized),
+    w = webview.create_window(config.NAME, url, width=width, height=height, min_size=(min(900, width), min(600, height)), hidden=hidden, minimized=minimized, maximized=not (hidden or minimized),
                               background_color="#0e1116", text_select=True)
     MAIN["win"] = w
 

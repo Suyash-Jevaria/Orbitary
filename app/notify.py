@@ -38,7 +38,7 @@ def setup():
     icon = os.path.join(config.ROOT, "orbitary.ico")
     try:
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\AppUserModelId\{AUMID}") as k:
-            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Orbitary")
+            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, config.NAME)
             if os.path.exists(icon):
                 winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, icon)
             winreg.SetValueEx(k, "ShowInSettings", 0, winreg.REG_DWORD, 1)
@@ -59,7 +59,8 @@ _poll = {"t": 0.0, "proc": None}
 _plock = threading.Lock()
 
 
-def popup(key, title, lines=(), buttons=(), color="blue", label="ORBITARY · AUTOPILOT", busy=False):
+def popup(key, title, lines=(), buttons=(), color="blue", label=None, busy=False):
+    label = label or config.NAME.upper() + " · AUTOPILOT"
     """Show (or update, same key) a popup. buttons: [{"label", "action", "main"}]. Falls back to a Windows
     notification if the popup helper isn't running."""
     with _plock:
