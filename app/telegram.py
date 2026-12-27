@@ -43,6 +43,7 @@ def api(method, timeout=70, **params):
 def clean(text):
     """Telegram plain text shows markdown symbols literally."""
     text = (text or "").strip()
+    text = re.sub(r"(?m)^[ \t]*```[^`\n]*(\n|$)", "", text).strip()      # box markers are for the app window
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
     text = re.sub(r"(?m)^#{1,6}\s*", "", text)
     text = re.sub(r"(?m)^(\s*)[*•]\s+", r"\1- ", text)

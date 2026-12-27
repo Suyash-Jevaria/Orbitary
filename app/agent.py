@@ -85,7 +85,18 @@ ADD_RE = re.compile(r"^\s*(hey |hi |ok(ay)? |yes |also |and |then |please |pls |
                     r"(add|put|schedule|reschedule|book|block( off| out)?|move|remind me)\b.*\b" + _DAY + r"\b", re.I | re.S)
 
 
+# "Without using tools, list…": answer from the chat so far, don't look anything up again.
+NO_TOOLS_RE = re.compile(r"\b(without|no|don'?t|do not|never)\s+(us(e|ing)\s+|call(ing)?\s+|any\s+|the\s+|more\s+|other\s+)*"
+                         r"(tools?|look(ing)?\s+(it\s+|them\s+|anything\s+)?up|search(ing)?\s+again|check(ing)?\s+again|"
+                         r"open(ing)?\s+(them|the\s+e-?mails?|my\s+e-?mails?)\s+again)\b", re.I)
+
+
+TOOL_TEXT_RE = re.compile(r"<tool_call>.*?(</tool_call>|$)|<function=\w+>.*?(</function>|$)", re.S)
+
+
 def needs_tool(text):
+    if NO_TOOLS_RE.search(text):
+        return False
     return bool(NEEDS_TOOL_RE.search(text) or ADD_RE.search(text) or lookup.topics(text))
 
 
@@ -230,7 +241,7 @@ def handle(text, source="app", job=None):
             fake_ok = lambda r: APPROVAL_CLAIM_RE.search(r) and not job.get("approvals")
             # says Gmail / the calendar failed, though nothing was tried this turn
             made_up = lambda r: not job.get("tried") and not ASKS_ERROR_RE.search(text) and FAIL_CLAIM_RE.search(r)
-            if not job.get("stop") and job.get("mode") != "retry" and (
+            if not job.get("stop") and job.get("mode") != "retry" and not NO_TOOLS_RE.search(text) and (
                     (not used and (CLAIM_RE.search(reply) or needs_tool(text))) or fake_ok(reply) or made_up(reply)
                     or (not job.get("approvals") and set(lookup.topics(text)) - set(job.get("tried") or []))):   # looked in the wrong place
                 config.log("chat: no tool ran for a claim / data question; retrying once")
@@ -273,11 +284,13 @@ CHAT_BOX_FORMAT = """
 For the app chat display, put each code snippet or shell command in its own triple-backtick fenced block with the language. For ready-to-copy writing (texts, letters, prompts, posts, essays, etc.), use a separate triple-backtick block tagged writing for each draft. For emails use the tag email and start the block with Subject: followed by the subject on that line, a blank line, then the plain body. Keep explanations outside blocks. Put fences on separate lines. Keep ordinary answers in plain text. These display rules apply only to final answers, never to tool calls or tool arguments."""
 
 
+# The start of the request must be the same for every source: Qwen4 re-reads everything after the first difference. So
+# Telegram gets the app's display rules too, and its own message says to ignore them.
+TELEGRAM_FORMAT = "(Sent from Telegram, not the app: answer in plain text only, without any triple-backtick blocks.)"
+
+
 def _prefix(source="app", before=None):
-    instructions = system_prompt()
-    if source == "app":
-        instructions += CHAT_BOX_FORMAT
-    return [{"role": "system", "content": instructions}] + history_messages(before)
+    return [{"role": "system", "content": system_prompt() + CHAT_BOX_FORMAT}] + history_messages(before)
 
 
 def _sig(msgs):
@@ -352,9 +365,15 @@ def _run(text, job, nudge=False):
         if earlier and re.search(r"\b(it|that|this|them|those|these|again|same|yes|yeah|yep|ok(ay)?|sure|do so)\b", text, re.I):
             turn += ("\n(To understand words like \"it\", the user's messages before this one: " + " | ".join(earlier) +
                      ". Don't answer or act on them again beyond what this message asks.)")
+    if job.get("source", "app") != "app":
+        turn += "\n" + TELEGRAM_FORMAT
+    told_no_tools = bool(NO_TOOLS_RE.search(text)) and not continuing
+    if told_no_tools:
+        turn += ("\n(System: the user asked you not to use tools. No tools work this turn: answer only from what is "
+                 "already in this chat, and say so if something isn't there. Don't write a tool call.)")
     msgs.append({"role": "user", "content": turn})
     used, found = [], []                           # found = what the user's own data said, to check the answer against
-    ready = [] if continuing or retry else lookup.plan(text, now)
+    ready = [] if continuing or retry or told_no_tools else lookup.plan(text, now)
     if ready:                                      # everyday questions: the app looks it up itself, before Qwen4 writes
         msgs.append({"role": "assistant", "content": "", "tool_calls": [
             {"id": f"app_{k}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
@@ -404,12 +423,14 @@ def _run(text, job, nudge=False):
                                                     "and what you know. Include the links you used.)"})
         if job.get("stop"):
             return job["partial"], used
-        no_tools = last or continuing or retry
+        no_tools = last or continuing or retry or told_no_tools
         forced = not no_tools and i == 0 and not ready and bool(nudge or needs_tool(text))
+        # Tools stay in the request even when none may be used: leaving them out changes the start of the prompt,
+        # and Qwen4 then reads the whole chat again (measured: 0 of 4.4k tokens reused, vs all of them with "none").
         ask = lambda level=None: llm.chat(
-            msgs, tools=None if no_tools else prompts.tools(tools.SCHEMAS), level=level,
+            msgs, tools=prompts.tools(tools.SCHEMAS), level=level,
             max_tokens=16384, on_text=on_text, on_thinking=on_think, control=job,
-            tool_choice="required" if forced else None)
+            tool_choice="none" if no_tools else "required" if forced else None)
         kept = ""
         try:
             try:
@@ -439,6 +460,16 @@ def _run(text, job, nudge=False):
             return part, used
         if job.get("stop"):
             return job["partial"], used
+        if no_tools and TOOL_TEXT_RE.search(r["content"] or ""):
+            # Told "no tools", Qwen4 sometimes writes the call out as text: never show that, ask once more
+            r["content"] = TOOL_TEXT_RE.sub("", r["content"]).strip()
+            if len(r["content"]) < 80 and not job.get("stop"):
+                config.log("chat: wrote a tool call while tools were off; asking again")
+                job.update(partial="", now="✍️ Writing")
+                msgs.append({"role": "user", "content": "(System: tools are off for this answer. Answer now in plain "
+                                                        "words from what is already in this chat. No tool calls.)"})
+                again = ask()
+                r["content"] = TOOL_TEXT_RE.sub("", again["content"] or "").strip() or r["content"]
         if no_tools or not r["tool_calls"]:
             job["cutoff"] = r.get("finish") == "length"
             if found and r["content"] and not job.get("approvals"):
@@ -468,25 +499,54 @@ def _run(text, job, nudge=False):
                      "tool_calls": [{"id": cid, "type": "function",
                                      "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}}
                                     for cid, name, args in calls]})
+        reads = [c for c in calls if c[1] == "gmail" and str(c[2].get("action") or "").lower() == "read"]
         for cid, name, args in calls:
             if job.get("stop"):
                 return job["partial"], used
             label = tools.LABELS.get(name, name)
             job["now"] = label
+            if name == "gmail":                    # say what it's doing, not just "Gmail"
+                k = next((i for i, c in enumerate(reads, 1) if c[0] == cid), 0)
+                job["now"], label = _mail_labels(args, k, len(reads))
             job.setdefault("tried", []).append(name)
             with monitor.tool(name):
                 result = tools.run(name, args)
+            if (name == "gmail" and str(args.get("action") or "").lower() == "read" and isinstance(result, dict)
+                    and len(result.get("body") or "") > 1200
+                    and sum(n == "gmail" and str(a.get("action") or "").lower() == "read" for _, n, a in calls) >= 3):
+                # Many full emails at once can be 15k+ tokens: a minute or more of reading before a word is written.
+                result = {**result, "body": result["body"][:1200] + " … (shortened; read this email alone for all of it)"}
             if isinstance(result, dict) and result.get("approval_id"):   # a card to Approve: shown right in the chat
                 job.setdefault("approvals", []).append(result["approval_id"])
                 db.kv_set("chat_actions", (db.kv_get("chat_actions", []) or [])[-49:] + [result["approval_id"]])
             web += name in ("web_search", "read_page")
             if "error" not in result and name not in used:
                 used.append(name)
-            job["steps"].append(label)
+            opened = re.fullmatch(r"✉️ Opened (\d+) emails?", label)
+            last = re.fullmatch(r"✉️ Opened (\d+) emails?", job["steps"][-1]) if job["steps"] else None
+            if opened and last:                    # "Opened 10 emails", not "Gmail" ten times
+                job["steps"][-1] = f"✉️ Opened {int(last.group(1)) + int(opened.group(1))} emails"
+            else:
+                job["steps"].append(label)
             if name in ("canvas", "calendar", "gmail") and found or name in lookup.topics(text):
                 found.append(tools.as_text(result))
             msgs.append({"role": "tool", "tool_call_id": cid, "content": tools.as_text(result)})
     return "I ran out of steps on that one. Try asking in a simpler way.", used
+
+
+def _mail_labels(args, k, n):
+    """(what it's doing now, the step shown after) for one Gmail call. k of n = this read among the round's reads."""
+    act = str(args.get("action") or "search").lower()
+    if act == "search":
+        unread = "is:unread" in str(args.get("query") or "")
+        return ("✉️ Looking at your unread email" if unread else "✉️ Searching your email"), "✉️ Searched email"
+    if act == "read":
+        return (f"✉️ Opening email {k} of {n}" if n > 1 else "✉️ Opening an email"), "✉️ Opened 1 email"
+    if act in ("draft", "send"):
+        return "✉️ Writing the email", "✉️ Wrote an email for you to approve"
+    words = {"archive": "archive", "trash": "trash", "mark_read": "mark read", "mark_unread": "mark unread"}
+    w = words.get(act, act)
+    return f"✉️ Getting an email ready to {w}", f"✉️ Email to {w}, waiting for you"
 
 
 # ---------------------------------------------------------------- memories, saved in the background

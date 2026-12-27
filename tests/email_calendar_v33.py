@@ -133,6 +133,7 @@ def install_stubs(with_identity=True):
 
     w = types.ModuleType("app.watcher")
     w.settings = lambda: {"on": True, "prefs": {}}
+    w.STATE = {"status": "watching"}
     sys.modules["app.watcher"] = w
 
     if with_identity:
@@ -881,6 +882,43 @@ r, j = turn_with(thinker, "hello there")
 check("thoughts are kept, a blank line between steps", j["thinking"] == "Fake thought 1\n\nFake thought 2", j["thinking"])
 check("and never end up in the reply or the saved chat", r == "Hi." and "Fake thought" not in str(db.messages()))
 _llm.chat, agent._prefix = real_chat, real_prefix
+
+print("== 7o. Less for Qwen4 to re-read")
+seen_msgs = []
+def keeps(msgs, **k):
+    seen_msgs.append([dict(m) for m in msgs])
+    return {"content": "Hi.", "tool_calls": []}
+_llm.chat = keeps
+for src in ("app", "telegram"):
+    db.run("DELETE FROM messages")
+    db.add_message("user", "fake hello", "app", ts="2026-12-01 10:00"); db.add_message("assistant", "Hello.", "app", ts="2026-12-01 10:00")
+    pre = agent._prefix()
+    agent.handle("tell me a joke", src, agent.new_job("tell me a joke", src))
+a, t = seen_msgs
+check("app and Telegram send the same start, so the chat isn't read again", len(a) == 4 and a[:-1] == t[:-1], (len(a), len(t)))
+check("it is also exactly what gets pre-read", t[:-1] == pre)
+check("only the Telegram message asks for plain text", agent.TELEGRAM_FORMAT in t[-1]["content"] and agent.TELEGRAM_FORMAT not in str(a))
+check("the Telegram note is never saved in the chat", agent.TELEGRAM_FORMAT not in str(db.messages()))
+_llm.chat = real_chat
+_src = open(os.path.join(HERE, "app", "telegram.py"), encoding="utf-8").read()      # Telegram itself is a stand-in here: take only this function
+_tg = types.SimpleNamespace(re=re)
+exec(re.search(r"(?ms)^def clean\(.*?(?=^\S)", _src).group(0), _tg.__dict__)
+got = _tg.clean("Here:\n```email\nSubject: Hi\n\nFake body\n```\nOK?")
+check("box markers never show on Telegram", got == "Here:\nSubject: Hi\n\nFake body\nOK?", got)
+check("ordinary Telegram text is unchanged", _tg.clean("Hi, `x` is 3.\n- one") == "Hi, `x` is 3.\n- one")
+wed = datetime(2026, 12, 16, 14, 0).astimezone()
+def span(q, at=wed):
+    c = [x[1] for x in L.plan(q, at) if x[0] == "calendar"]
+    return (c[0]["start"][:10], c[0]["end"][:10]) if c else None
+usual = ("2026-12-16", "2026-12-31")
+for q, want in (("what's on today", ("2026-12-16", "2026-12-17")), ("am I free tonight", ("2026-12-16", "2026-12-18")),
+                ("what about tomorrow?", ("2026-12-17", "2026-12-18")), ("am i free friday", ("2026-12-18", "2026-12-19")),
+                ("what's on my calendar monday", ("2026-12-21", "2026-12-22")),
+                ("whats on my calendar", usual), ("what's on this week", usual), ("what about next friday", usual), ("am i free wednesday", usual),
+                ("am i free today or tomorrow", usual), ("what's on my calendar after friday", usual), ("when is my next meeting", usual),
+                ("what's on my calendar today and any new emails", usual)):
+    check(f"calendar days fetched: {q}", span(q) == want, span(q))
+check("just after midnight, 'tomorrow' still gets the usual range", span("what about tomorrow?", wed.replace(hour=1)) == usual)
 
 print("== 8. Resources: idle RAM / CPU, old (v3.2 code) vs new")
 old_root = make_root([])

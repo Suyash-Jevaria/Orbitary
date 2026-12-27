@@ -40,6 +40,28 @@ def topics(text):
     return out
 
 
+_ONE_DAY = re.compile(r"\b(today|tonight|tomorrow|tmrw?|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b", re.I)
+_WIDER = re.compile(r"\b(weeks?|weekend|next|every|each|other|else|rest|upcoming|coming|after|since|until|till?|through|thru|to|from|before|by|days?|"
+                    r"when)\b", re.I)
+
+
+def _days(text, now):
+    """(first day, how many days) of calendar to fetch: one day when the question clearly names just one, so there's less to
+    read; otherwise the usual 15."""
+    from datetime import timedelta
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    named = {m.lower() for m in _ONE_DAY.findall(text)}
+    if len(named) != 1 or _WIDER.search(text) or now.hour < 5:       # just after midnight "tomorrow" can mean today
+        return day, 15
+    w = named.pop()
+    if w in ("today", "tonight"):
+        return day, 2 if w == "tonight" else 1                       # tonight can run past midnight
+    if w.startswith(("tom", "tm")):
+        return day + timedelta(days=1), 1
+    ahead = (["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].index(w) - now.weekday()) % 7
+    return (day + timedelta(days=ahead), 1) if ahead else (day, 15)  # "Friday" said on a Friday: today or next week
+
+
 def plan(text, now):
     """The lookups the app can do by itself for this question: [(tool, arguments)]. Unusual ones (an old date, one sender)
     are left to Qwen4, which must then call the tool."""
@@ -51,9 +73,9 @@ def plan(text, now):
         if _DUE.search(t) and not _FAR.search(t):
             out.append(("canvas", {"action": "upcoming", "days": 14}))
     if "calendar" in want and not _FAR.search(t):
-        day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        day, n = _days(t, now) if want == ["calendar"] else (now, 15)
         out.append(("calendar", {"action": "list", "start": day.strftime("%Y-%m-%dT00:00"),
-                                 "end": (day + timedelta(days=15)).strftime("%Y-%m-%dT00:00")}))
+                                 "end": (day + timedelta(days=n)).strftime("%Y-%m-%dT00:00")}))
     if "gmail" in want and not _FAR.search(t) and not _SPECIFIC.search(t):
         out.append(("gmail", {"action": "search", "query": "in:inbox is:unread" if re.search(r"\b(unread|new)\b", t, re.I) else "in:inbox"}))
     return out
