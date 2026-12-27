@@ -1,10 +1,13 @@
 """Autopilot, stage 1: the watcher. Runs while the app runs and Autopilot is on (off until the user turns it on).
 
 - Every 5 s: which app/window is in front (Windows API, nearly free). Stretches are saved to the activity table.
-- Every few minutes (setting, default 5): reads the whole screen with Windows' built-in OCR (about 2 s) and saves only
-  the lines that are new since earlier scans, to screen_notes. No screenshots are kept.
+- Reads the window in front with Windows' built-in OCR when it changes, and re-checks it every few seconds (setting,
+  default 10). Saves only the lines that are new since earlier reads, to screen_notes. No screenshots are kept.
+- Turns itself off while a game is in front (GAME_DIRS, or full screen in a program that isn't a known one) and back on
+  after. Private windows are in the app log only as "(private)", without their title.
 - Skips: while paused, while away (no mouse/keyboard for 5 min), while the PC is locked, and whenever a window from the
-  skip list (password managers, banking, private/incognito browsing, sign-in pages...) is visible anywhere.
+  skip list (password managers, banking, private/incognito browsing, sign-in pages...) is in front or on top of the
+  window in front. Private windows beside or behind it don't matter: their pixels are never read.
 Everything stays in data\\secretary.db on this PC. Later stages read these notes to spot plans, deadlines and tasks."""
 import ctypes
 import ctypes.wintypes as wt
@@ -41,6 +44,8 @@ DEFAULTS = {
     # pages Autopilot never reads: code/docs sites and test pages (their example text caused false pings)
     "ignore_titles": ["github", "gitlab", "readme", "localhost", "127.0.0.1", "stack overflow"],
     "popup_keep": False,
+    # learning (learn.py): name activities, find routines / quiet popups during the day / evening recap / days of detail
+    "learn": True, "speak": True, "recap": True, "keep_days": 90,
     "skip_apps": ["1password", "bitwarden", "keepass", "lastpass", "dashlane", "keeper", "enpass", "nordpass",
                   "protonpass", "authy", "authenticator"],
     "skip_words": ["inprivate", "incognito", "private browsing", "bank", "credit union", "paypal", "venmo", "zelle",
@@ -97,6 +102,9 @@ def _title(hwnd):
     return buf.value
 
 
+PATHS = {}                            # program name -> where it is, for the user's one-click shortcuts (learn.py)
+
+
 def _app(hwnd):
     pid = wt.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
@@ -107,7 +115,9 @@ def _app(hwnd):
         size = wt.DWORD(1024)
         buf = ctypes.create_unicode_buffer(1024)
         if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
-            return os.path.basename(buf.value)
+            name = os.path.basename(buf.value)
+            PATHS[name.lower()] = buf.value
+            return name
         return ""
     finally:
         kernel32.CloseHandle(h)
@@ -120,18 +130,58 @@ def foreground():
     return _app(hwnd), _title(hwnd)
 
 
-def visible_windows():
+def _cloaked(hwnd):
+    """Windows keeps some windows "visible" but never draws them (sleeping Store apps, other virtual desktops)."""
+    v = wt.DWORD()
+    return ctypes.windll.dwmapi.DwmGetWindowAttribute(wt.HWND(hwnd), 14, ctypes.byref(v), 4) == 0 and v.value != 0
+
+
+def _overlap(a, b):
+    """Do two (x, y, w, h) areas share any pixels?"""
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def windows_on_top():
+    """[(app, title)] of windows drawn over the window in front (always-on-top ones), so their text would be read too."""
+    from . import capture
+    front = user32.GetForegroundWindow()
+    area = capture.window_rect(front) if front else None
+    if not area:
+        return []
     out = []
     proc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 
     def cb(hwnd, _):
-        if user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd):
-            t = _title(hwnd)
-            if t:
-                out.append((_app(hwnd), t))
+        if hwnd == front:
+            return False                                        # listed top to bottom: the rest are behind it
+        if user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd) and not _cloaked(hwnd):
+            r = capture.window_rect(hwnd)
+            if r and _overlap(r, area):
+                out.append((_app(hwnd), _title(hwnd)))
         return True
     user32.EnumWindows(proc(cb), 0)
     return out
+
+
+GAME_DIRS = re.compile(r"\\(steamapps\\common|epic games\\(?!launcher)|riot games|xboxgames|gog galaxy\\games|gog games"
+                       r"|ea games|origin games|ubisoft game launcher\\games|battle\.net\\games|roblox|\.minecraft)\\", re.I)
+NOT_GAMES = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "explorer.exe", "claude.exe", "code.exe",
+             "powerpnt.exe", "winword.exe", "excel.exe", "acrobat.exe", "acrord32.exe", "vlc.exe", "zoom.exe", "teams.exe",
+             "ms-teams.exe", "obs64.exe", "windowsterminal.exe", "mstsc.exe", "applicationframehost.exe", "photos.exe",
+             "microsoft.photos.exe", "microsoft.media.player.exe", "spotify.exe", "discord.exe", "slack.exe", "notion.exe",
+             "python.exe", "pythonw.exe", "secretary ai.exe", "lockapp.exe", "logonui.exe", "searchhost.exe",
+             "shellexperiencehost.exe", "startmenuexperiencehost.exe", "snippingtool.exe", "devenv.exe", ""}
+
+
+def gaming(app, title):
+    """Is a video game in front? By where it's installed, or because an unknown program fills the whole screen."""
+    a = app.lower()
+    if GAME_DIRS.search(PATHS.get(a, "")) or a == "javaw.exe" and title.lower().startswith("minecraft"):
+        return True
+    if a in NOT_GAMES:
+        return False
+    from . import capture
+    return capture.fullscreen()
 
 
 def idle_seconds():
@@ -143,13 +193,19 @@ def idle_seconds():
     return (kernel32.GetTickCount() - li.dwTime) / 1000.0
 
 
-def private_reason(windows=None, s=None):
-    """Why the screen must not be read right now ('' if it's fine)."""
+# Everyday phrases that contain a skip word ("purchase" has "chase" in it). They're taken out of a title before the skip
+# words are looked for, so "Chase - purchase history" is still private because of the other "chase".
+HARMLESS = re.compile(r"purchas\w*|\b(question|test|word|item|food|blood|power|piggy|phrase|river|data) ?banks?\b"
+                      r"|\b(design|blog|catalog|dialog)\b|\b(book|goal|house|time|score|shop|bee|gate)keep\w*", re.I)
+
+
+def private_reason(windows, s=None):
+    """Why the screen must not be read while these [(app, title), ...] are showing ('' if it's fine)."""
     s = s or settings()
     apps = [a.lower() for a in s["skip_apps"] if a.strip()]
     words = [w.lower() for w in s["skip_words"] if w.strip()]
-    for app, title in windows if windows is not None else visible_windows():
-        a, t = app.lower(), title.lower()
+    for app, title in windows:
+        a, t = app.lower(), HARMLESS.sub(" ", title.lower())
         if a in ("lockapp.exe", "logonui.exe"):
             return "PC is locked"
         for x in apps:
@@ -171,6 +227,7 @@ def _track(app, title, away):
     now = config.now()
     stamp = now.strftime("%Y-%m-%d %H:%M:%S")
     if (app, title) != (_cur["app"], _cur["title"]):
+        _close_stretch()                                        # the last window's time, to the second
         rid = db.run("INSERT INTO activity(start, end, app, title, seconds) VALUES(?,?,?,?,0)",
                      (stamp, stamp, app, title[:300]))
         _cur.update(app=app, title=title, id=rid, start=now, saved=time.time())
@@ -231,6 +288,8 @@ def scan(force=False):
     img = capture.grab_bmp(rect)
     if foreground() != (app, title):                 # they switched windows mid-read: don't file it under the wrong one
         return 0
+    if private_reason(windows_on_top()):             # a private window popped up over it just now: drop the picture
+        return 0
     text = capture.ocr(img)
     new = []
     for line in text.splitlines():
@@ -283,7 +342,8 @@ def status():
     out = {k: STATE[k] for k in ("status", "detail", "last_scan", "last_scan_secs", "last_new_lines", "skipped",
                                  "app", "scans_today")}
     out.update(on=s["on"], paused_until=s["paused_until"] if paused() else None, scan_seconds=s["scan_seconds"],
-               skip_apps=s["skip_apps"], skip_words=s["skip_words"], popup_keep=s["popup_keep"])
+               skip_apps=s["skip_apps"], skip_words=s["skip_words"], popup_keep=s["popup_keep"],
+               ignore_titles=s["ignore_titles"], **{k: s[k] for k in ("learn", "speak", "recap", "keep_days")})
     return out
 
 
@@ -297,7 +357,7 @@ def read_now():
 
 
 def _can_read(app, title, s):
-    return private_reason(windows=[(app, title)], s=s) or ignored(app, title, s)
+    return private_reason([(app, title)] + windows_on_top(), s=s) or ignored(app, title, s)
 
 
 def worker():
@@ -322,9 +382,20 @@ def worker():
                 _scan_now.clear()
                 STATE.update(status="off" if not s["on"] else "paused", detail="", skipped="")
             else:
+                if gaming(app, title):
+                    _close_stretch()
+                    _scan_now.clear()
+                    last_fp = None
+                    STATE.update(status="game", app="", title="", skipped="a game is open")
+                    _scan_now.wait(2)
+                    continue
                 away = idle_seconds() > AWAY_AFTER
-                STATE.update(status="away" if away else "watching", app=app, title=title)
-                _track(app, title, away)
+                own = private_reason([(app, title)], s=s)
+                if own:                                 # the log only knows that something private was open
+                    _track("(private)", "", away or own == "PC is locked")
+                else:
+                    _track(app, title, away)
+                STATE.update(status="away" if away else "watching", app="" if own else app, title="" if own else title)
                 from . import capture
                 why = _can_read(app, title, s)
                 if why:

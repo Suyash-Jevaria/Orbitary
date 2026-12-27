@@ -163,6 +163,9 @@ class Handler(BaseHTTPRequestHandler):
             from . import meetings, tracking
             return self._send(200, {**tracking.data(), **meetings.upcoming(),
                                     "track": db.kv_get("track_settings") or {"where": True}})
+        if u.path == "/api/learn":                    # Track page: activities, where you left off, shortcuts, recap
+            from . import learn
+            return self._send(200, learn.data())
         if u.path == "/api/mail":                     # the Email page (what was sorted; no email text is stored)
             from . import mail
             f = (urllib.parse.parse_qs(u.query).get("f") or ["all"])[0]
@@ -617,9 +620,12 @@ class Handler(BaseHTTPRequestHandler):
                 ch["on"] = bool(body["on"])
             if "scan_seconds" in body:
                 ch["scan_seconds"] = max(3, min(3600, int(body["scan_seconds"] or 10)))
-            if "popup_keep" in body:
-                ch["popup_keep"] = bool(body["popup_keep"])
-            for k in ("skip_apps", "skip_words"):
+            for k in ("popup_keep", "learn", "speak", "recap"):
+                if k in body:
+                    ch[k] = bool(body[k])
+            if str(body.get("keep_days", "")).isdigit():
+                ch["keep_days"] = max(30, min(3650, int(body["keep_days"])))
+            for k in ("skip_apps", "skip_words", "ignore_titles"):
                 if k in body:
                     ch[k] = [x.strip() for x in str(body[k]).replace(",", "\n").splitlines() if x.strip()][:200]
             if isinstance(body.get("prefs"), dict):        # meeting-time preferences
@@ -641,6 +647,21 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("scan_now"):
                 watcher.scan_now()
             return self._send(200, {"ok": True, "status": watcher.status()})
+        if p.startswith("/api/learn/"):             # rename an activity / a shortcut's links / start a shortcut
+            from . import learn
+            act, text = p.rsplit("/", 1)[1], "Saved."
+            try:
+                if act == "rename":
+                    learn.rename(str(body.get("old") or ""), str(body.get("new") or ""))
+                elif act == "links":
+                    learn.set_links(int(body.get("id") or 0), body.get("text"))
+                elif act == "start":
+                    text = learn.start(int(body.get("id") or 0))
+                else:
+                    return self._send(404, {})
+                return self._send(200, {"ok": True, "text": text})
+            except (ValueError, TypeError) as e:
+                return self._send(200, {"ok": False, "error": str(e)})
         if p.startswith("/api/habits/"):            # keep / wrong / remove / edit / add / learn now / thumbs
             from . import habits
             act, hid = p.rsplit("/", 1)[1], int(body.get("id") or 0)

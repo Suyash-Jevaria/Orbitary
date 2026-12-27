@@ -13,7 +13,7 @@ WHO = {"chat": "You", "quick": "Quick", "research": "Research", "screen": "Autop
        "side": "Side job", "email": "Email", "people": "People", "checkin": "Check-in", "memory": "Memory", "warmup": "Warm-up"}
 TOOL = {"gmail": "Gmail", "calendar": "Calendar", "web_search": "Web", "read_page": "Web", "canvas": "Canvas",
         "people": "People", "notes": "Notes", "memory_search": "Past chats", "research": "Research",
-        "text_message": "Texts", "my_sources": "Sources"}
+        "text_message": "Texts", "my_sources": "Sources", "my_activity": "Your past"}
 STUCK = {"read": 180, "think": 10, "write": 10, "tool": 120}     # seconds with nothing new before it "looks stuck"
 
 _lock = threading.RLock()

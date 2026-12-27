@@ -78,6 +78,19 @@ def window_rect(hwnd=None):
     return x1, y1, x2 - x1, y2 - y1
 
 
+def fullscreen():
+    """Is the window in front covering its whole monitor without a title bar (a game, a video, a slideshow)?"""
+    hwnd = user32.GetForegroundWindow()
+    r = window_rect(hwnd) if hwnd else None
+    if not r or user32.GetWindowLongW(wt.HWND(hwnd), -16) & 0xC00000 == 0xC00000:      # WS_CAPTION: a normal window
+        return False
+    user32.MonitorFromWindow.restype = wt.HANDLE
+    mi = MONITORINFO(ctypes.sizeof(MONITORINFO))
+    user32.GetMonitorInfoW(wt.HANDLE(user32.MonitorFromWindow(wt.HWND(hwnd), 2)), ctypes.byref(mi))
+    m = mi.rcMonitor
+    return r == (m.left, m.top, m.right - m.left, m.bottom - m.top)
+
+
 def _grab(x, y, w, h, W, H):
     _dpi()
     sdc = user32.GetDC(None)

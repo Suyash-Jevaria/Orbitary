@@ -21,15 +21,16 @@ select,input{background:#000;color:var(--ink);border:1px solid #3a3a3a;padding:5
 <div class="top"><span class="k">AUTOPILOT</span><span id="st"></span><span class="sp"></span>
  <button id="power">Turn on</button></div>
 <div id="main">
- <div class="info">Reads your whole screen every few minutes and keeps the <b>new text</b> it sees, plus which apps you used.
-  No screenshots are kept. Everything stays on this PC. It skips the screen while a window from the skip lists is
-  open anywhere, while the PC is locked, and while you're away. Later stages use these notes to suggest meeting times,
-  catch deadlines and track your work; every change to your calendar or email still waits for your Approve.</div>
+ <div class="info">Reads the window you're using and keeps the <b>new text</b> it sees, plus which apps you used.
+  No screenshots are kept. Everything stays on this PC. It stops reading while a window from the skip lists is in front
+  or on top of the window you're using, while the PC is locked, and while you're away. It uses what it reads to suggest
+  meeting times and catch deadlines and to-dos; every change to your calendar still waits for your Approve. Video games
+  turn it off until you leave the game.</div>
  <h3>PAUSE</h3>
  <div class="row"><button data-p="15">15 min</button><button data-p="60">1 hour</button><button data-p="240">4 hours</button>
   <button data-p="tomorrow">Until tomorrow 8 AM</button><button id="resume">Resume</button>
   <span class="sp" style="flex:1"></span>
-  <button id="now">Read the screen now (Ctrl+Alt+W)</button></div>
+  <button id="now">Read this window now (Ctrl+Alt+W)</button></div>
  <h3>POPUPS</h3>
  <div class="row info"><label><input type="checkbox" id="keep"> Keep popups until I click them</label>
   <span>(otherwise they fade after 30 seconds; hovering keeps them open)</span></div>
@@ -39,16 +40,28 @@ select,input{background:#000;color:var(--ink);border:1px solid #3a3a3a;padding:5
  <h3>SUGGESTIONS</h3>
  <div class="row"><span id="spot" class="info" style="flex:1"></span>
   <button id="opensug">Open suggestions</button><button id="openhab">Habits</button></div>
+ <h3>LEARNING</h3>
+ <div class="info">Learns what you do on this PC (projects, routines, steps you repeat), never who you are. Routines and
+  shortcuts are only used after you press Keep. Results are on the Track page, and you can ask the chat about any day.</div>
+ <div class="row info" style="margin-top:6px"><label><input type="checkbox" id="learn"> Learn from what I do</label>
+  <label><input type="checkbox" id="speak"> Speak up during the day (2 popups at most)</label>
+  <label><input type="checkbox" id="recap"> Daily recap at 9 PM</label></div>
+ <div class="row info" style="margin-top:6px">Keep details for <select id="kdays"><option value="30">30 days</option>
+  <option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option></select>
+  then only a short summary of each day.</div>
  <h3>MEETING TIMES IT SUGGESTS</h3>
  <div class="row info">Between <input id="pe" size="5"> and <input id="pl" size="5">,
   <input id="pb" size="3"> min gap between events, usual length <input id="pd" size="3"> min,
   look <input id="pa" size="2"> days ahead. Not on:
   <span id="pn"></span><button id="savep">Save</button><span id="savedp"></span></div>
  <h3>TODAY</h3><div id="today" class="info"></div>
- <h3>SKIP THE SCREEN WHILE THESE ARE OPEN</h3>
+ <h3>PRIVATE: STOP READING WHILE THESE ARE IN FRONT OR ON TOP</h3>
  <div class="cols"><div><div class="info">Apps (program or window name, one per line)</div><textarea id="apps"></textarea></div>
   <div><div class="info">Words in a window title (one per line)</div><textarea id="words"></textarea></div></div>
- <div class="row" style="margin-top:6px"><button id="saveskip">Save skip lists</button><span id="saved" class="info"></span></div>
+ <h3>PAGES IT IGNORES</h3>
+ <div class="info">Not private, just not useful to read. Words in a window title (one per line). GitHub project pages are
+  always ignored.</div><textarea id="ignore"></textarea>
+ <div class="row" style="margin-top:6px"><button id="saveskip">Save lists</button><span id="saved" class="info"></span></div>
  <div class="row" style="margin-top:18px"><h3 style="margin:0">WHAT IT SAW</h3><span class="sp" style="flex:1"></span>
   <span id="counts" class="info"></span>
   <button id="delhist" title="Save all notes and the app log to a text file in the Recycle Bin, then clear them">Delete history</button></div>
@@ -60,7 +73,7 @@ const openPage = page => window.top !== window ? window.top.postMessage({go: pag
 const $ = id => document.getElementById(id);
 const post = async (url, body) => (await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
                                                       body: JSON.stringify(body || {})})).json();
-let st = {}, skipLoaded = false, notesSig = "", prefsLoaded = false;
+let st = {}, skipLoaded = false, ignoreLoaded = false, notesSig = "", prefsLoaded = false;
 const open = new Set();
 function render(d) {
   st = d.status;
@@ -69,6 +82,7 @@ function render(d) {
   $("st").innerHTML = !st.on ? "<b>OFF</b> · not watching"
     : p ? "<b>PAUSED</b> until " + p.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) +
           (p.toDateString() !== new Date().toDateString() ? " " + p.toLocaleDateString([], {weekday: "short"}) : "")
+    : st.status === "game" ? "<b>ON</b> · off while your game is open"
     : st.status === "away" ? "<b>ON</b> · you're away, waiting"
     : st.status === "error" ? '<b class="err">Problem</b> ' + st.detail
     : "<b>ON</b> · watching" + (st.last_scan ? " · last read " + st.last_scan + " (" +
@@ -77,6 +91,9 @@ function render(d) {
   if (document.activeElement !== $("mins")) $("mins").value = String(st.scan_seconds);
   $("keep").checked = !!st.popup_keep;
   if (!skipLoaded) { $("apps").value = st.skip_apps.join("\n"); $("words").value = st.skip_words.join("\n"); skipLoaded = true; }
+  if (!ignoreLoaded && st.ignore_titles) { $("ignore").value = st.ignore_titles.join("\n"); ignoreLoaded = true; }
+  for (const k of ["learn", "speak", "recap"]) { $(k).checked = !!st[k]; $(k).disabled = st[k] === undefined; }
+  if (st.keep_days && document.activeElement !== $("kdays")) $("kdays").value = String(st.keep_days);
   $("counts").textContent = d.counts.notes + " notes · " + d.counts.activity + " app stretches";
   const sp = d.spotter;
   $("spot").textContent = "Qwen4 checked " + sp.checked + " bits of screen and found " + sp.found + " things" +
@@ -122,8 +139,8 @@ async function tick() {
 }
 (async function loop() { await tick(); setTimeout(loop, 3000); })();
 $("power").onclick = async () => {
-  if (!st.on && !confirm("Turn on Autopilot? It will read your screen every " + st.scan_seconds +
-      " seconds and keep the new text on this PC (skipping private windows). You can pause or turn it off anytime.")) return;
+  if (!st.on && !confirm("Turn on Autopilot? It will read the window you're using when it changes, and every " + st.scan_seconds +
+      " seconds, and keep the new text on this PC (skipping private windows). You can pause or turn it off anytime.")) return;
   await post("/api/autopilot", {on: !st.on}); tick();
 };
 document.querySelectorAll("[data-p]").forEach(b => b.onclick = async () => {
@@ -131,11 +148,17 @@ document.querySelectorAll("[data-p]").forEach(b => b.onclick = async () => {
 $("resume").onclick = async () => { await post("/api/autopilot", {pause_minutes: 0}); tick(); };
 $("mins").onchange = async () => { await post("/api/autopilot", {scan_seconds: Number($("mins").value)}); tick(); };
 $("keep").onchange = async () => { await post("/api/autopilot", {popup_keep: $("keep").checked}); tick(); };
+for (const k of ["learn", "speak", "recap"]) $(k).onchange = async () => { await post("/api/autopilot", {[k]: $(k).checked}); tick(); };
+$("kdays").onchange = async () => {
+  if (Number($("kdays").value) < st.keep_days && !confirm("Details older than " + $("kdays").value +
+      " days will be deleted for good (the short daily summaries stay). Continue?")) return tick($("kdays").blur());
+  await post("/api/autopilot", {keep_days: Number($("kdays").value)}); tick(); };
 $("now").onclick = async () => {
   if (!st.on) return alert("Turn Autopilot on first.");
   await post("/api/autopilot", {scan_now: true}); setTimeout(tick, 2500); };
 $("saveskip").onclick = async () => {
-  await post("/api/autopilot", {skip_apps: $("apps").value, skip_words: $("words").value});
+  await post("/api/autopilot", {skip_apps: $("apps").value, skip_words: $("words").value,
+    ...(ignoreLoaded ? {ignore_titles: $("ignore").value} : {})});
   $("saved").textContent = "Saved."; setTimeout(() => $("saved").textContent = "", 2000); skipLoaded = false; tick();
 };
 $("opensug").onclick = () => window.open("/suggest", "suggest", "width=720,height=860");

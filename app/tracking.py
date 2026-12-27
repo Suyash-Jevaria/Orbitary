@@ -53,6 +53,8 @@ def work_log(day=None):
     apps, things = {}, {}
     for r in rows:
         apps[r["app"]] = apps.get(r["app"], 0) + (r["s"] or 0)
+        if r["app"] == "(private)":
+            continue
         k = _clean_title(r["app"], r["title"])
         things[k] = things.get(k, 0) + (r["s"] or 0)
     total = sum(apps.values())
@@ -165,7 +167,7 @@ def where_was_i(since):
     """What you were doing in the 30 minutes before the break started."""
     t0 = (since - timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
     rows = db.q("SELECT app, title, SUM(seconds) s, MAX(end) last FROM activity WHERE end >= ? AND start <= ? "
-                "AND app != '(away)' GROUP BY app, title ORDER BY last DESC LIMIT 12",
+                "AND app NOT IN ('(away)', '(private)') GROUP BY app, title ORDER BY last DESC LIMIT 12",
                 (t0, since.strftime("%Y-%m-%d %H:%M:%S")))
     seen, out = set(), []
     for r in rows:
@@ -259,7 +261,8 @@ def worker():
                 save_day_log(y)
             if now.hour >= 21 and _once("trk_daylog_" + now.strftime("%Y-%m-%d")):
                 w = save_day_log(now.strftime("%Y-%m-%d"))
-                if w and w["minutes"] >= 30:
+                from . import learn
+                if w and w["minutes"] >= 30 and not (learn.on() and learn.settings()["recap"]):   # else: the daily recap
                     _say("trk-log", f"Today: {_fmt_min(w['minutes'])} at the computer",
                          ["Mostly: " + ", ".join(f"{x['what']} ({_fmt_min(x['minutes'])})" for x in w["top"][:4])]
                          if w["top"] else [], label="WORK LOG", telegram=False)

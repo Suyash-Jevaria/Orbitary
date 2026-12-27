@@ -630,10 +630,14 @@ button.go { border-color:color-mix(in srgb, var(--todo) 55%, var(--line2)); colo
   <div class="mwrap tw">
    <div class="mcol">
     <div class="mbox"><h3>Next meetings</h3><div id="tmeet"></div></div>
-    <div class="mbox"><h3>Today at the computer</h3><div id="twork"></div></div>
+    <div class="mbox"><h3>What you did today</h3><div id="lday"></div></div>
+    <div class="mbox"><h3>Pick up where you left off</h3><div id="lback"></div></div>
+    <div class="mbox"><h3>Today by window</h3><div id="twork"></div></div>
     <div class="mbox"><h3>Last 7 days</h3><div id="tweek" class="bars"></div></div>
    </div>
    <div class="mside">
+    <div class="mbox"><h3>Daily recap</h3><div id="lrecap"></div></div>
+    <div class="mbox"><h3>Your shortcuts</h3><div id="lcuts"></div></div>
     <div class="mbox"><h3>Deadline radar</h3><div id="tdead"></div></div>
     <div class="mbox"><h3>Subscriptions</h3><div id="tsubs"></div></div>
     <div class="mbox"><h3>Settings</h3>
@@ -814,7 +818,7 @@ function go(p) {
   if (p === "inbox") { ibSig = ""; ibTick(); }
   if (p === "people") { pSig = ""; peopleTick(true); }
   if (p === "email") { mSig = ""; mailTick(true); }
-  if (p === "track") { trSig = ""; trackTick(true); }
+  if (p === "track") { trSig = ""; trackTick(true); learnTick(true); }
 }
 document.querySelectorAll(".mi[data-p]").forEach(x => x.onclick = () => { x.blur(); go(x.dataset.p); });
 // The top bar: the page's name and color, its tabs (Track sits in People, Habits in Inbox), and the right buttons
@@ -1446,6 +1450,42 @@ async function trackTick(force) {
   for (const x of d.subscriptions) { const ln = ibEl("div", "ln"); ln.append(ibEl("span", "", x.service), ibEl("small", "", [x.amount, x.due && "renews " + x.due].filter(Boolean).join(" · "))); S.append(ln); }
   $("ttravel").value = d.settings.travel_min; $("tprep").value = d.settings.prep_min; $("tmeeton").checked = d.settings.on; $("twhere").checked = d.track.where !== false;
 }
+// Learning (app/learn.py): activities, where you left off, shortcuts, recap
+let lSig = "";
+const lDo = async (a, b) => { const r = await ibPost("/api/learn/" + a, b); if (!r.ok) alert(r.error); else if (a === "start" && r.text !== "Opened.") alert(r.text);
+  learnTick(true); };
+async function learnTick(force) {
+  if (page !== "track") return;
+  let d; try { const r = await fetch("/api/learn"); if (!r.ok) return; d = await r.json(); } catch (e) { return; }
+  if (!d.today) return;
+  const sig = JSON.stringify(d); if (sig === lSig && !force) return; lSig = sig;
+  const off = "Learning is off. Turn on Autopilot and \"Learn from what I do\" in Settings.";
+  const A = $("lday"); A.innerHTML = "";
+  if (!d.today.activities.length) A.append(ibEl("div", "s", d.on ? "Nothing yet. Activities get their names every 20 minutes or so." : off));
+  const mx = Math.max(1, ...d.today.activities.map(x => x.minutes));
+  for (const x of d.today.activities.slice(0, 8)) { const r = ibEl("div", "hb"), g = ibEl("div", ""), n = ibEl("div", "", x.label), tr = ibEl("div", "tr"), i = document.createElement("i");
+    n.title = x.pages.join("\n") + "\n\nClick to rename"; n.style.cursor = "pointer";
+    n.onclick = () => { const v = prompt("What should I call this?", x.label); if (v && v.trim() && v.trim() !== x.label) lDo("rename", {old: x.label, new: v}); };
+    i.style.width = (100 * x.minutes / mx) + "%"; tr.append(i); g.append(n, tr); r.append(g, ibEl("small", "", tFmt(x.minutes))); A.append(r); }
+  const B = $("lback"); B.innerHTML = "";
+  if (!d.resume.length) B.append(ibEl("div", "s", "Projects you spend 10 minutes or more on show up here, with what you had open."));
+  for (const x of d.resume) { const c = ibEl("div", "tm"); c.append(ibEl("div", "t", x.label),
+    ibEl("div", "s", "Last: " + new Date(x.last.replace(" ", "T")).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"}) + " · " + tFmt(x.minutes) + " in 2 weeks"),
+    ibEl("div", "s", x.pages.join(" · "))); B.append(c); }
+  const R = $("lrecap"); R.innerHTML = "";
+  if (!d.recap) R.append(ibEl("div", "s", "Comes at 9 PM on days you use the PC for 30 minutes or more."));
+  else { R.append(ibEl("div", "s", new Date(d.recap.day + "T12:00").toLocaleDateString([], {weekday: "long", month: "short", day: "numeric"})));
+    for (const [k, v] of [["Did", d.recap.did.join("; ")], ["Unfinished", d.recap.unfinished.join("; ")], ["Start with", d.recap.first_step]])
+      if (v) R.append(ibEl("div", "", k + ": " + v)); }
+  const C = $("lcuts"); C.innerHTML = "";
+  if (!d.shortcuts.length) C.append(ibEl("div", "s", "When you do the same three things in a row on 4 or more days, I'll suggest a shortcut in the Inbox."));
+  for (const x of d.shortcuts) { const c = ibEl("div", "tm"); c.append(ibEl("div", "t", x.steps.join(" → ")));
+    const t = document.createElement("textarea"); t.rows = 2; t.placeholder = "Links to open, one per line"; t.value = x.links.join("\n"); t.style.width = "100%";
+    t.onchange = () => lDo("links", {id: x.id, text: t.value});
+    const a = ibEl("div", "acts"); a.append(ibBtn("Start", () => lDo("start", {id: x.id}), "main"),
+      ibBtn("Remove", () => ibPost("/api/habits/remove", {id: x.id}).then(() => learnTick(true)))); c.append(t, a); C.append(c); }
+}
+setInterval(() => { if (!$("lcuts").contains(document.activeElement)) learnTick(false); }, 15000);
 const tSet = b => post("/api/track/settings", b).then(() => trackTick(true));
 $("ttravel").onchange = () => tSet({travel_min: +$("ttravel").value});
 $("tprep").onchange = () => tSet({prep_min: +$("tprep").value});

@@ -185,6 +185,10 @@ def _key(rule, text):
         return "buffer"
     if t in ("duration", "prefer"):
         return f"{t}|{rule['keyword']}"
+    if t == "routine":                                 # learn.py: an activity the user does around the same time
+        return f"routine|{rule['label'].lower()}|{','.join(rule['days'])}"
+    if t == "steps":                                   # learn.py: the same activities one after the other
+        return "steps|" + "|".join(sorted(s["label"].lower() for s in rule["steps"]))
     return "note|" + re.sub(r"[^a-z]+", " ", text.lower()).strip()[:60]
 
 
@@ -211,6 +215,11 @@ def _same(a, b):
     t = a["type"]
     if t in ("buffer",):
         return True
+    if t == "routine":
+        x, y = _m(a.get("time")), _m(b.get("time"))
+        return a.get("label") == b.get("label") and bool(set(a["days"]) & set(b["days"])) and abs(x - y) <= 90
+    if t == "steps":
+        return {s["label"] for s in a["steps"]} == {s["label"] for s in b["steps"]}
     if t in ("duration", "prefer") and a.get("keyword") != b.get("keyword"):
         return False
     if t in ("day_window", "avoid", "fixed", "prefer"):
@@ -334,6 +343,11 @@ def from_text(text, hid=None):
     text = (text or "").strip()[:300]
     if not text:
         raise ValueError("Type the habit first.")
+    old = db.q("SELECT rule FROM habits WHERE id=?", (int(hid),), one=True) if hid else None
+    if old and json.loads(old["rule"] or "{}").get("type") in ("routine", "steps"):     # only the wording changes
+        db.run("UPDATE habits SET text=?, status='confirmed', updated=? WHERE id=?",
+               (text[:200], config.now().strftime("%Y-%m-%d %H:%M"), int(hid)))
+        return int(hid)
     r = llm.json_call(prompts.fill("habit_rule", rule_types=json.dumps(RULE_TYPES, indent=1),
         habit=text),
                       max_tokens=300, purpose="quick")
@@ -352,4 +366,5 @@ def confirmed_rules():
 
 
 def confirmed_text():
-    return [h["text"] for h in all_habits("confirmed")]
+    """The scheduling habits in words (routines and shortcuts from learn.py aren't about picking times)."""
+    return [h["text"] for h in all_habits("confirmed") if h["rule"].get("type") not in ("routine", "steps")]

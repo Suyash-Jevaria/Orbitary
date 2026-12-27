@@ -405,7 +405,7 @@ def notify_plain(title, line="", key=None):
 
 
 def worker():
-    from . import imagegen, llm
+    from . import imagegen, llm, watcher
     for _ in range(60):                     # pre-read the instructions once Qwen4 is up, so the first real read is quick
         try:
             if llm.STATE["status"] == "ready" and not llm.STATE["warming"]:
@@ -416,8 +416,8 @@ def worker():
         time.sleep(10)
     while True:
         item = _q.get()[2]
-        while imagegen.STATE["status"] != "off" or llm.PAUSED["why"]:
-            STATE["status"] = "waiting (Image maker is on)"
+        while imagegen.STATE["status"] != "off" or llm.PAUSED["why"] or watcher.STATE["status"] == "game":
+            STATE["status"] = "waiting (a game is open)" if watcher.STATE["status"] == "game" else "waiting (Image maker is on)"
             time.sleep(10)
         for attempt in range(20):                        # each chat message can interrupt a read: keep trying
             try:

@@ -92,7 +92,15 @@ SCHEMAS.append(fn(
      "a": {"type": "string", "description": "intro: first person's name"}, "b": {"type": "string", "description": "intro: second"}},
     ["action"]))
 
-LABELS = {"people": "👤 People", "notes": "📝 Notes / to-dos", "memory_search": "🗂️ Searched past conversations", "web_search": "🔎 Searched the web",
+SCHEMAS.append(fn(
+    "my_activity", "What the user did on this PC, from Autopilot's record: activities, minutes and pages per day, and text that "
+                   "was on their screen. Use for 'what was I working on Tuesday', 'when did I last open X', 'where did I see Y'. "
+                   "Give start and end for a day or range; query = key words (optional).",
+    {"start": {"type": "string", "description": "YYYY-MM-DD, first day"},
+     "end": {"type": "string", "description": "YYYY-MM-DD, last day (same as start for one day)"},
+     "query": {"type": "string", "description": "key words to look for (optional)"}}))
+
+LABELS = {"my_activity": "🕘 Your past activity", "people": "👤 People", "notes": "📝 Notes / to-dos", "memory_search": "🗂️ Searched past conversations", "web_search": "🔎 Searched the web",
           "read_page": "📄 Read a web page", "calendar": "📅 Calendar", "gmail": "✉️ Gmail", "text_message": "💬 Texts",
           "canvas": "📚 Canvas", "research": "🔬 Research desk", "my_sources": "📖 Your sources"}
 PHONELINK = os.path.join(config.ROOT, "tools", "phonelink_send.ps1")
@@ -429,6 +437,9 @@ def run(name, args):
         if name == "people":
             from . import people
             return people.tool(args)
+        if name == "my_activity":
+            from . import learn
+            return learn.ask(args)
         if name == "my_sources":
             from . import library
             hits = library.search(args.get("query") or "")

@@ -69,6 +69,8 @@ def start_workers():
     threading.Thread(target=mail.worker, daemon=True).start()         # Email: sort, urgent pings, drafts (never sends)
     from app import habits
     threading.Thread(target=habits.worker, daemon=True).start()       # learns scheduling habits (while Autopilot is on)
+    from app import learn
+    threading.Thread(target=learn.worker, daemon=True).start()        # names activities, routines, recap (while Autopilot is on)
 
 
 def main():

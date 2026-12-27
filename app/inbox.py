@@ -173,6 +173,9 @@ def do(action, where):
     if (action or "").startswith("trk:"):           # Tracking buttons (to-do cleanup, open Today)
         from . import tracking
         return tracking.act(action, where)
+    if (action or "").startswith("lrn:"):           # Learning buttons (a routine not done yet)
+        from . import learn
+        return learn.act(action, where)
     if (action or "").startswith("meet:"):          # Meeting buttons (join link, directions)
         from . import meetings
         return meetings.act(action, where)

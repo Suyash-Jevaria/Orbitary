@@ -96,12 +96,14 @@ def image_history():
 
 def autopilot_history():
     """Autopilot: the screen notes and the app/window log go to a file in the Recycle Bin, then out of the app."""
-    from . import db, watcher
+    from . import db, learn, watcher
     notes = db.q("SELECT ts, app, title, text FROM screen_notes ORDER BY id")
     acts = db.q("SELECT start, end, app, title, seconds FROM activity ORDER BY id")
     finds = db.q("SELECT ts, kind, title, details, status FROM findings ORDER BY id")
     habs = db.q("SELECT status, text, rule FROM habits ORDER BY id")
-    if not notes and not acts and not finds and not habs:
+    days = db.q("SELECT day, minutes, data, recap FROM day_notes ORDER BY day")
+    names = db.q("SELECT key, label, kind FROM activity_labels ORDER BY label")
+    if not notes and not acts and not finds and not habs and not days and not names:
         return {"count": 0, "file": None}
     out = ["Autopilot findings\n"] + [f"[{r['ts']}] {r['kind']} ({r['status']}): {r['title']}\n{r['details']}\n"
                                       for r in finds]
@@ -113,6 +115,10 @@ def autopilot_history():
     out.append("\n\nApps and windows\n")
     for r in acts:
         out.append(f"{r['start']} to {r['end'][11:]} ({r['seconds'] // 60} min) {r['app']} - {r['title']}\n")
+    out.append("\n\nDays in short\n")
+    out += [f"[{r['day']}] {r['minutes']} min: {r['data']} {r['recap']}\n" for r in days]
+    out.append("\n\nActivity names\n")
+    out += [f"{r['label']} ({r['kind']}): {r['key']}\n" for r in names]
     name = _save_and_recycle("Orbitary autopilot notes", "".join(out))
     db.run("DELETE FROM screen_notes")
     db.run("INSERT INTO screen_fts(screen_fts) VALUES('rebuild')")
@@ -120,10 +126,15 @@ def autopilot_history():
     db.run("DELETE FROM findings")
     db.run("DELETE FROM habits")                         # habits are learned from the same Autopilot history
     db.run("DELETE FROM kv WHERE key='work_logs'")        # daily work logs are built from the window history
+    db.run("DELETE FROM day_notes")                       # what learning made of the same history
+    db.run("DELETE FROM activity_labels")
+    db.run("DELETE FROM kv WHERE key IN ('app_paths', 'learn_spoke', 'learn_daily', 'learn_recap') OR key LIKE 'lrn\\_%' ESCAPE '\\'")
+    watcher.PATHS.clear()
+    learn.forget()
     watcher.forget()
     _compact()
     config.log(f"autopilot notes deleted ({len(notes)} notes, {len(acts)} app stretches; sent to the Recycle Bin)")
-    return {"count": len(notes) + len(acts) + len(finds) + len(habs), "file": name}
+    return {"count": len(notes) + len(acts) + len(finds) + len(habs) + len(days) + len(names), "file": name}
 
 
 def _compact():
