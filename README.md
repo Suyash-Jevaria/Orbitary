@@ -8,7 +8,7 @@
 
 https://github.com/user-attachments/assets/7e43dcb5-d4e6-4222-b816-fcc84a9f27d8
 
-**Version 5.1** · Windows 10/11 · best with one NVIDIA card with 6 GB or more, or two · GPL-3.0<br>
+**Version 5.2** · Windows 10/11 · best with one NVIDIA card with 6 GB or more, or two · GPL-3.0<br>
 **Light:** 8 GB of RAM, 3.5 GB download · **Full:** 16 GB of RAM, 24 GB download
 
 <img src="docs/img/home.png" alt="Home: a black hole with your pages orbiting it, and what needs you today. Made-up data." width="100%">
@@ -28,7 +28,7 @@ https://github.com/user-attachments/assets/7e43dcb5-d4e6-4222-b816-fcc84a9f27d8
 
 | | |
 |---|---|
-| **Autopilot** | Reads the window you're using and spots meeting requests, events, deadlines, promises and new people. Each one becomes a card you can say yes or no to |
+| **Autopilot** | Reads only the window in front (never private windows, paused for games) and spots meeting requests, events, deadlines, promises and new people. Each one becomes a card you can say yes or no to |
 | **Home** | Everything that needs you on one page: what's urgent, what's next, deadlines and to-dos |
 | **Chat** | Ask anything. It answers from your calendar, email, Canvas, files, notes, people, old chats and the web |
 | **Calendar** | Finds free times, understands time zones, and adds events after you approve |
@@ -38,7 +38,7 @@ https://github.com/user-attachments/assets/7e43dcb5-d4e6-4222-b816-fcc84a9f27d8
 | **Meeting prep** | Who's coming, your recent emails with them, when to leave, and a Join button |
 | **Research** | Briefs with sources and APA references, saved as Markdown and PDF |
 | **Screen Solve** | Drag a box around any question on your screen for the answer and the steps |
-| **Track** | Time at your computer, a deadline radar, and subscriptions with a reminder before they renew |
+| **Track** | What you worked on and when, a 9 PM recap of your day, time at your computer, a deadline radar, and subscriptions with a reminder before they renew |
 | **Habits** | Learns when you study, meet and work out, and only uses the habits you keep |
 | **Reminders** | To-dos, events, a morning briefing, an evening wrap-up, and quiet hours at night |
 | **Library and memory** | Answers from your PDFs, Word files and notes, and remembers what you tell it |

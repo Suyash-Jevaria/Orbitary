@@ -6,7 +6,7 @@ import threading
 import time
 from datetime import datetime
 
-VERSION = "5.1"
+VERSION = "5.2"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEMO = "--demo" in sys.argv or os.environ.get("ORBITARY_DEMO") == "1"   # made-up data, nothing real (app/demo.py)
 DATA = os.path.join(ROOT, "demo-data" if DEMO else "data")

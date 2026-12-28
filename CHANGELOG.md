@@ -1,5 +1,17 @@
 # What changed
 
+## 5.2
+
+- **Learning (Autopilot).** Orbitary names what you're doing ("Lab 4 report", "YouTube"), spots your routines and offers shortcuts for them. At 9 PM it gives a short recap of your day. Ask "what was I working on Tuesday?" and it looks it up. The Track page shows it all. It's on once Autopilot is on. In **Settings > Autopilot > Learning** you can turn it off, pick how long it keeps details (30 days to a year) and list pages it should ignore. **Delete history** on the Autopilot page clears it too.
+- **Autopilot reads less.** It reads only the window in front, not the whole screen. A private window in front or on top stops it. Full-screen games pause it.
+- **Clearer email steps.** You see "Opening email 3 of 10" instead of "Gmail" ten times. When it opens 3 or more emails at once, it reads the first 1,200 characters of each, so the reply comes sooner.
+- **"Without tools" works.** Ask it to answer without tools, and it answers from what it knows, without looking anything up. Answers like these also reuse the cache, so they start faster.
+- **Calendar questions about one day** fetch only that day.
+- **Telegram** starts from the same instructions as the app, so its replies start faster.
+- **Full runs all on the graphics cards when they have room.** On one card with 16 GB or more, or two cards with about 18 GB together, the whole Full model goes on the cards (if enough of it is free). Measured on an RTX 3060 12 GB + RTX 2060 6 GB: it reads 1,108-1,195 tokens a second instead of 691-816, and writes 67-75. Only that pair was measured. If it doesn't fit, Orbitary falls back to one card by itself.
+- **The Image maker is gone:** the Images page, `/images on|off` and photo editing on Telegram. Image mode (the AI looking at your pictures) and adding calendar events from photos on Telegram stay.
+- **Your own settings for one PC.** An optional `private\` folder can set the name, ports, launch settings and extra instructions for one PC. It's never pushed or included in a release. See `docs/PRIVATE.md`.
+
 ## 5.1
 
 - **One-click install.** Open `Orbitary-Setup.exe` and that's it: no unzipping, no black window. It installs to Documents, adds the shortcuts and opens Orbitary. There's a proper uninstaller too.

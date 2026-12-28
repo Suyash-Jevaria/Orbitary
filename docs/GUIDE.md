@@ -4,9 +4,9 @@ Orbitary is an AI helper for Windows. The AI runs on your own PC. It watches for
 
 **It never changes your calendar or sends anything unless you say yes.**
 
-*This guide is for version 5.1. Since version 4, there is no left menu. Click the small black hole at the top left for Home, or hover it for a menu of every page. Track is a tab in People and Habits is a tab in Inbox. Items marked **New in 3.3** came with that version.*
+*This guide is for version 5.2. Since version 4, there is no left menu. Click the small black hole at the top left for Home, or hover it for a menu of every page. Track is a tab in People and Habits is a tab in Inbox. Items marked **New in 3.3** came with that version.*
 
-**Jump to:** [Getting started](#getting-started) · [Shortcuts](#shortcut-cheat-sheet) · [Safety](#the-safety-promises) · [Autopilot](#autopilot) · [Inbox](#inbox) · [Chat](#chat) · [Email](#email) · [Calendar](#calendar-and-reminders) · [People](#people) · [Habits](#habits) · [Library](#library-and-memory) · [Research](#research) · [Screen Solve](#screen-solve) · [Settings](#settings)
+**Jump to:** [Getting started](#getting-started) · [Shortcuts](#shortcut-cheat-sheet) · [Safety](#the-safety-promises) · [Autopilot](#autopilot) · [Learning](#learning-new-in-52) · [Inbox](#inbox) · [Chat](#chat) · [Email](#email) · [Calendar](#calendar-and-reminders) · [People](#people) · [Habits](#habits) · [Library](#library-and-memory) · [Research](#research) · [Screen Solve](#screen-solve) · [Settings](#settings)
 
 ---
 
@@ -48,9 +48,28 @@ Now you can chat, get alerts and press **Approve** from your phone. Keep the tok
 
 **Tip:** Need privacy? **Pause** it for 15 minutes up to "until tomorrow". It already skips password, banking, sign-in and private windows, and it keeps no screenshots.
 
+> **New in 5.2:** it reads only the window in front of you, not the whole screen. If a private window (from your skip lists) is in front or on top of the window you're using, it stops reading. A full-screen video game turns it off until you leave the game.
+>
 > **New in 3.3:** smarter, fewer pings.
 >
 > **New in 3.3:** time zones, for plans like "3pm London time".
+
+### Learning (New in 5.2)
+
+**What it does:** Learns what you do on this PC, never who you are. It gives your activities short names, like "Lab 4 report" or "Gmail", and notices routines ("Canvas around 9 AM on weekdays") and steps you repeat (open A, then B, then C).
+
+**How to use it:**
+- Turn on Autopilot, then **Learn from what I do** in **Settings → Autopilot → Learning**. Both are on by default once Autopilot is on.
+- Routines and repeated steps show up as cards with **Keep** and **Skip**. Nothing is used until you press **Keep**. A kept list of steps becomes a shortcut you can start from the **Track** page.
+- **Speak up during the day** allows at most 2 quiet popups a day, like a routine you haven't done yet or what you had open last time on a project.
+- **Daily recap at 9 PM** pops up what you worked on, what looks unfinished, and one small first step for tomorrow.
+- Ask the chat about your past: "what was I working on Tuesday?", "when did I last open my lab report?", "where did I see that recipe?"
+- The **Track** page shows what you did today, where to pick up, the recap and your shortcuts. You can rename any activity.
+
+**Tip:**
+- **Keep details for** 30 days to 1 year (90 by default). After that, only a short summary of each day stays.
+- **Pages it ignores** lists words in window titles that aren't private, just not useful (GitHub pages, for example). Private windows, pauses and games are never logged.
+- **Delete history** on the Autopilot page clears what Learning made too. A copy goes to the Recycle Bin first.
 
 ### How it picks meeting times (New in 3.3)
 
@@ -91,6 +110,8 @@ Nothing goes on your calendar until you tap a time or press **Approve**.
 **How to use it:** Type in the app or on Telegram. It is the same conversation. If you ask for a change ("add dinner Friday at 7"), you get an **Approve** card.
 
 **Tip:** **Think** starts at **Off**, which is quickest. Pick **Low** for tricky questions and **High** for hard ones. They're slower.
+
+> **New in 5.2:** say "without tools" or "don't look it up again" and it answers only from the chat so far. When you open several emails at once, the steps say "Opening email 3 of 10".
 
 ## Email
 
@@ -179,7 +200,7 @@ Nothing goes on your calendar until you tap a time or press **Approve**.
 |---|---|
 | Connections | Google and Canvas |
 | Qwen4 (the AI) | How Screen Solve reads your screen, and **About me** |
-| Autopilot | On/off, pause, popups, meeting time preferences, apps and words to skip, **What it saw** |
+| Autopilot | On/off, pause, popups, meeting time preferences, apps and words to skip, *New in 5.2:* **Learning** and **Pages it ignores**, **What it saw** |
 | Hotkeys | The list of shortcuts |
 | Danger zone | **Delete history** and **Turn off** |
 
