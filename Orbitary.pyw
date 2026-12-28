@@ -43,9 +43,8 @@ def show_running():
 def start_workers():
     from app import agent, hotkeys, llm, research, schedule, telegram
     agent.expire_short_term()
-    from app import engine, imagegen
+    from app import engine
     engine.new_version()
-    imagegen.cleanup()                                                # an image program left over from a crash
     threading.Thread(target=llm.start, daemon=True).start()
     threading.Thread(target=telegram.worker, daemon=True).start()     # chat + approvals from the phone
     threading.Thread(target=schedule.worker, daemon=True).start()     # reminders, check-ins, Canvas alerts
@@ -117,8 +116,6 @@ def main():
     config.log("turning off")
     srv.shutdown()
     llm.stop()
-    from app import imagegen
-    imagegen.shutdown()                                               # the Image maker, if it's on
     from app import capture, notify
     notify.stop_popups()
     capture.stop()                                                    # Autopilot's text reader

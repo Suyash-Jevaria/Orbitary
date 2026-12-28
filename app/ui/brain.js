@@ -36,10 +36,10 @@ button:hover { color:var(--ink); border-color:#3a3631; } button:focus-visible { 
 const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
 let seed = 11; const rn = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + rn() * (b - a);
 const k1 = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : "" + Math.round(n);
-const HEX = {draw:"#8fd0c8", read:"#9cc3ff", think:"#c3b1ff", tool:"#ffc98f", write:"#b5ead0", idle:"#aeb7c3", stuck:"#ff8d85"};
+const HEX = {read:"#9cc3ff", think:"#c3b1ff", tool:"#ffc98f", write:"#b5ead0", idle:"#aeb7c3", stuck:"#ff8d85"};
 const RGB = Object.fromEntries(Object.entries(HEX).map(([k, h]) => [k, [1, 3, 5].map(i => Math.pow(parseInt(h.slice(i, i + 2), 16) / 255, 1.6))]));
-const WORD = {draw:"Drawing", read:"Reading", think:"Thinking", tool:"Using", write:"Writing", idle:"Resting", stuck:"Looks stuck"};
-const TOOLS = ["Gmail", "Calendar", "Web", "Canvas", "People", "Notes", "Past chats", "Research", "Texts", "Sources", "Telegram", "Images"], PHONE = 10, IMG = 11;
+const WORD = {read:"Reading", think:"Thinking", tool:"Using", write:"Writing", idle:"Resting", stuck:"Looks stuck"};
+const TOOLS = ["Gmail", "Calendar", "Web", "Canvas", "People", "Notes", "Past chats", "Research", "Texts", "Sources", "Telegram"], PHONE = 10;
 // List prices on 2026-12-17, dollars per million tokens: [read, reused, written], cheapest and biggest model
 const PRICE = {Claude:[[.1, .01, .5], [8, .2, 40]], GPT:[[.1, .01, .5], [8, .4, 40]]};
 
@@ -51,7 +51,7 @@ function step(dt) {              // between two readings: move smoothly, and pla
   S.t += dt; S.since += dt; S.tin -= dt; S.tout -= dt; S.askT -= dt; for (const k in S.hold) if ((S.hold[k] -= dt) <= 0) delete S.hold[k]; const L = S.live; let want = 0;
   if (S.replay) { const p = S.replay.s; if (S.since > p[S.ri][1]) { if (++S.ri >= p.length) { S.replay = null; take(); } else { S.state = p[S.ri][0]; S.tool = p[S.ri][2]; S.since = 0; } } want = S.replay && (S.state === "write" || S.state === "think") ? (L && L.day.best || 40) : 0; }
   else if (L) want = L.tps;
-  S.tps += (want - S.tps) * Math.min(1, dt * 4); if (S.tps < .1) S.tps = 0; if (S.state === "draw" && L && L.images && L.images.job) S.pct += (L.images.job.pct - S.pct) * Math.min(1, dt * 2);
+  S.tps += (want - S.tps) * Math.min(1, dt * 4); if (S.tps < .1) S.tps = 0;
   S.ht += dt; if (S.ht > .2) { S.ht %= .2; S.hist.push([S.tps, S.state]); if (S.hist.length > 240) S.hist.shift(); }
 }
 function take() {                // use the newest reading
@@ -59,9 +59,9 @@ function take() {                // use the newest reading
   // most tools finish in a split second: keep each one lit for 2.5 seconds, and the page that asked as well
   if (L.uses) { if (S.uses) for (const k in L.uses) if (L.uses[k] > (S.uses[k] || 0)) S.hold[k] = 2.5; S.uses = L.uses; }
   if (L.asks) { if (S.asks) for (const k in L.asks) if (L.asks[k] > (S.asks[k] || 0) && ASKER[k]) { S.asker = ASKER[k]; S.askT = 2.5; } S.asks = L.asks; }
-  if (L.state !== "idle") { S.asker = ASKER[L.who] || ""; S.askT = S.asker ? Math.max(S.askT, 1.5) : 0; } S.log = L.log; for (const i of [0, 1]) S.watt[i] = L.gpu[i] ? L.gpu[i].watt : 0; if (S.replay && (L.state !== "idle" || L.images && L.images.job)) S.replay = null;      // real work always wins over a replay
+  if (L.state !== "idle") { S.asker = ASKER[L.who] || ""; S.askT = S.asker ? Math.max(S.askT, 1.5) : 0; } S.log = L.log; for (const i of [0, 1]) S.watt[i] = L.gpu[i] ? L.gpu[i].watt : 0; if (S.replay && L.state !== "idle") S.replay = null;      // real work always wins over a replay
   if (S.replay) return; S.state = L.state; S.tool = L.tool; S.who = L.who; S.since = L.since; S.job = L.job;
-  const j = L.images && L.images.job; if (j && L.state === "idle") { if (S.drawn !== true) S.pct = 0; S.state = "draw"; S.since = j.secs; } S.drawn = !!j; }
+}
 function replay(r) { if (!r || !r.s.length || (S.live && S.live.state !== "idle")) return; S.replay = r; S.ri = 0; S.who = r.who; S.state = r.s[0][0]; S.tool = r.s[0][2]; S.since = 0; }
 
 // One clock for the window. A new canvas just picks up the next frame.
@@ -370,7 +370,7 @@ function holeScene(L) {
   const want = (api.detail === "lighter" ? 37500 : 67500) * fit, St = [], dr = [], da = [], dh = [], db = [], ds = []; while (dr.length < want) { const t0 = rn(), inner = rn() < .2, fine = !inner && rn() < .5, r0 = inner ? 2.3 + 1.15 * rn() : 2.9 + 8.1 * Math.pow(t0, 1.25), len = fine ? rr(1.6, 4.2) : rr(.3, 2.1) * (inner ? 1.6 : 1), n = Math.round(len * r0 * (big ? 8.5 : mini ? 3.6 : 5.4) * (inner ? 1.4 : 1)), lum = (.3 + 1.1 * Math.pow(rn(), 2.2)) * (inner ? 1.35 * Math.pow(clamp((r0 - 2.2) / .95, .04, 1), 1.6) : 1) * Math.pow(3.4 / r0, .42) * (fine ? 1.25 : 2.7), tilt = rr(-.3, .3) * (inner ? .3 : 1), h0 = rr(-1, 1) * .022 * r0, a0 = rn() * TAU, sd = rn() * 90, s = St.length; St.push({r:r0, a:a0}); for (let i = 0; i < n; i++) { const t = (i + rn() * .7) / n, e = Math.pow(Math.sin(Math.PI * Math.min(1, t)), .6), w = noise(t * 5 + sd, sd, 1), k = rn() < (fine ? .008 : .03); dr.push(Math.max(2.2, r0 + tilt * t + w * (fine ? .2 : .11) + 0)); da.push(t * len); dh.push(h0 + noise(t * 4, sd, 7) * .05 * r0 * .6); db.push((k ? -1 : 1) * lum * e * (k ? 1 : 1 + .62 * noise(i * .31, sd, 3))); ds.push(s); } }
   const N = dr.length, RJ = new Float32Array(N), R_ = Float32Array.from(dr), A_ = Float32Array.from(da), H_ = Float32Array.from(dh), B_ = Float32Array.from(db), S_ = Uint16Array.from(ds), RC = new Float32Array(St.length), RS = new Float32Array(St.length), CA = A_.map(Math.cos), SA = A_.map(Math.sin), RN = new Float32Array(L.slot ? 2430 : Math.round(60 * U0)), C_ = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = clamp((R_[i] - 2.9) / 3, 0, 1), b = clamp((R_[i] - 5.4) / 5.5, 0, 1); C_[i * 3] = 1 - .12 * b; C_[i * 3 + 1] = .93 - .17 * a - .24 * b; C_[i * 3 + 2] = .8 - .32 * a - .26 * b; }
   const stars = Array.from({length:mini ? 200 : 0}, () => { const y = rr(-1, 1), a = rn() * TAU, r = Math.sqrt(1 - y * y); return [Math.cos(a) * r * 33, y * 33, Math.sin(a) * r * 33, .12 + .75 * Math.pow(rn(), 5)]; }), GOLD = [1, .8, .52], HOT = [1, .94, .84], PALE = [.86, .8, .72];
-  const hubR = L.home ? i => i >= 100 ? SPOT[i - 100][0] : i === IMG ? SPOT[IMGP][0] : 5 + (i * 7 % 5) * .85 : big ? i => 10.9 + (i * 7 % 3) * .4 : () => mini ? 9 : 9.5, hubH = i => [.9, -.5, 1.5, -.9, .4, 1.2, -.3, .8, -1, .2, .6, -.7][i % 100 < 12 && i < 100 ? i : 0] * (L.home ? 0 : big ? 1.15 : .9), leaf = TOOLS.map(() => Array.from({length:big ? 49 : mini ? 9 : 22}, () => { const v = nrm([rr(-1, 1), rr(-1, 1) * (L.home ? .06 : 1), rr(-1, 1)]), l = rr(.7, 1.7) * (L.home ? .5 : big ? 1 : .8); return v.map(k => k * l); }));
+  const hubR = L.home ? i => i >= 100 ? SPOT[i - 100][0] : 5 + (i * 7 % 5) * .85 : big ? i => 10.9 + (i * 7 % 3) * .4 : () => mini ? 9 : 9.5, hubH = i => [.9, -.5, 1.5, -.9, .4, 1.2, -.3, .8, -1, .2, .6, -.7][i % 100 < 12 && i < 100 ? i : 0] * (L.home ? 0 : big ? 1.15 : .9), leaf = TOOLS.map(() => Array.from({length:big ? 49 : mini ? 9 : 22}, () => { const v = nrm([rr(-1, 1), rr(-1, 1) * (L.home ? .06 : 1), rr(-1, 1)]), l = rr(.7, 1.7) * (L.home ? .5 : big ? 1 : .8); return v.map(k => k * l); }));
   let vyaw = 0, vpit = 0, tm = 0, tw = 1, spd = .6, lit = .7, parts = [], jets = [], waves = [], wa = 0, acc = 0, pacc = [0, 0, 0, 0, 0, 0], ja = 0, prev = "idle", ptool = "", tc = 0, land = 0, rest = 99, home = L.was ? L.was[2] : .6, tick = 0, first = true; const load = [0, 0];
   if (boot) {
     tc = boot.time;
@@ -381,11 +381,11 @@ function holeScene(L) {
   L.c.onpointermove = e => { if (!cam.drag) return; const n = performance.now(), d = Math.max(.008, (n - tm) / 1000), a = -e.movementX * .007, b = e.movementY * .005; tm = n; cam.yaw += a; cam.pitch = clamp(cam.pitch + b, -1.45, 1.45); vyaw = clamp(vyaw * .6 + a / d * .4, -7, 7); vpit = clamp(vpit * .6 + b / d * .4, -4, 4); };
 
   // ---- home only: your pages are small solar systems on two slow spiral arms; Approve hangs fixed at the front
-  const PG = [["Inbox", "inbox"], ["Email", "email"], ["People", "people"], ["Chat", "chat"], ["Research", "research"], ["Screen Solve", "solve"], ["Images", "images"]];
-  const feeds = i => i === IMG ? "images" : i === PHONE ? "chat" : pageNow();      // whoever asked gets the result
-  const HX = {inbox:"#f0b878", email:"#eba68f", people:"#c0abea", chat:"#f2a7c3", research:"#a9b5ee", solve:"#e6d48a", images:"#8fd0c8", approve:"#ffd9a8"}, RGBH = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16) / 255);
+  const PG = [["Inbox", "inbox"], ["Email", "email"], ["People", "people"], ["Chat", "chat"], ["Research", "research"], ["Screen Solve", "solve"]];
+  const feeds = i => i === PHONE ? "chat" : pageNow();      // whoever asked gets the result
+  const HX = {inbox:"#f0b878", email:"#eba68f", people:"#c0abea", chat:"#f2a7c3", research:"#a9b5ee", solve:"#e6d48a", approve:"#ffd9a8"}, RGBH = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16) / 255);
   const lite = h => RGBH(h).map(v => v + (1 - v) * .42), css = c => "rgb(" + c.map(v => Math.round(v * 255)).join(",") + ")", LT = {}, LC = {}; for (const k in HX) { LC[k] = lite(HX[k]); LT[k] = css(LC[k]); }
-  const NS = {inbox:2, research:3, people:2, images:2}, MATE = [[1, .95, .85], [.8, .87, 1]];
+  const NS = {inbox:2, research:3, people:2}, MATE = [[1, .95, .85], [.8, .87, 1]];
   let pa = boot ? boot.page : .4, pv = 1, over = 0, hov = "", PP = [], fr = 0;
   const ARM = [], SPOT = PG.map((g, i) => { const t = i / PG.length; return [12.3 + 4.2 * t, t * TAU]; });
   if (L.home) for (let k = 0; k < 9360 * Math.max(.3, fit); k++) { const t = rn() * 1.25, w = rr(-1, 1) * rr(0, 1); ARM.push([12.3 + 4.2 * t + w * .55, t * TAU + (k & 1) * Math.PI + w * .05, rr(-.12, .12), (.35 + 1.1 * Math.pow(rn(), 3)) * (1 - Math.abs(w) * .6) * .6, rn() < .3]); }
@@ -396,7 +396,7 @@ function holeScene(L) {
     L.c.onpointerup = L.c.onpointercancel = e => { const still = Math.hypot(e.clientX - px, e.clientY - py) < 6; ou(e); if (still && e.type === "pointerup") { const p = pick(e); if (p) opts.go(p.id); } };
     L.c.onpointermove = e => { om(e); const p = pick(e); hov = p ? p.id : ""; L.c.style.cursor = p ? "pointer" : ""; };
     L.c.onpointerenter = () => { over = 1; }; L.c.onpointerleave = () => { over = 0; hov = ""; }; }
-  const IMGP = PG.findIndex(g => g[1] === "images"), hubA = i => i >= 100 ? SPOT[i - 100][1] + pa + cam.yaw : L.home && i === IMG ? SPOT[IMGP][1] + pa + cam.yaw : i * TAU / (L.home ? IMG : TOOLS.length) + cam.yaw - (L.home ? tc * .05 * Math.pow(6 / hubR(i), 1.5) : 0);
+  const hubA = i => i >= 100 ? SPOT[i - 100][1] + pa + cam.yaw : i * TAU / TOOLS.length + cam.yaw - (L.home ? tc * .05 * Math.pow(6 / hubR(i), 1.5) : 0);
   const dust = clamp(U0 * q / 30, 1, 1.9), art = mini ? null : skyArt(), GS = clamp(U0 / 50, L.slot ? .5 : .3, 1.1), sk3 = [0, 0, 0];
   function far(v, yc, ys) { const X = v[0] * yc - v[2] * ys, z = v[0] * ys + v[2] * yc, d = v[1] * sp + z * cp; if (d > -.3) return false; const F = 24 * U / -d, a = X * F, b = (v[1] * cp - z * sp) * F, r = Math.hypot(a, b) + 1e-3, E = 4.3 * U, lens = (r + Math.sqrt(r * r + 4 * E * E)) / 2 / r, k = bend === 1 ? lens : 1 + (lens - 1) * bend; sk3[0] = cx + (a * cr - b * sr) * k; sk3[1] = cy - (a * sr + b * cr) * k; return true; }
   function skyStars(yc, ys) { for (const s of art.st) { if (!far(s, yc, ys)) continue; const x = sk3[0], y = sk3[1]; if (x < 0 || y < 0 || x > W || y > HC) continue; if (s[5]) L.orb(x, y, s[5], s[4], s[3] + .7); else L.dot(x, y, s[4], s[3] * dust * 1.2); } }
@@ -450,10 +450,10 @@ function holeScene(L) {
     bend = b ? b.bend : 1;
     compact = mini && b ? (1 - b.fadeMix) * (1 - ease(5.2, 6.95, b.t)) : 0;
     if (!b && surface) surface = path = cells = longitude = null;
-    const zm = zoom(dt), zg = Math.min(1, Math.pow(zm, 1.3)); U = U0 * zm; const st = S.state, ti = TOOLS.indexOf(S.tool); tc += dt; if (st !== prev || S.tool !== ptool) { if (prev === "write" && st !== "write") waves.push([2.6, 7.5, 2.6]); else if (prev === "tool" || prev === "draw") waves.push([2.6, 6, 1.3]); prev = st; ptool = S.tool; }
-    spd += (({idle:.5, read:1, think:.85, tool:1.15, write:.9 + S.tps / 60, stuck:.04, draw:1})[st] - spd) * Math.min(1, dt * 1.6); lit += (({idle:.72, stuck:.36})[st] || 1) * Math.min(1, dt * 2) - lit * Math.min(1, dt * 2);
+    const zm = zoom(dt), zg = Math.min(1, Math.pow(zm, 1.3)); U = U0 * zm; const st = S.state, ti = TOOLS.indexOf(S.tool); tc += dt; if (st !== prev || S.tool !== ptool) { if (prev === "write" && st !== "write") waves.push([2.6, 7.5, 2.6]); else if (prev === "tool") waves.push([2.6, 6, 1.3]); prev = st; ptool = S.tool; }
+    spd += (({idle:.5, read:1, think:.85, tool:1.15, write:.9 + S.tps / 60, stuck:.04})[st] - spd) * Math.min(1, dt * 1.6); lit += (({idle:.72, stuck:.36})[st] || 1) * Math.min(1, dt * 2) - lit * Math.min(1, dt * 2);
     const turn = dt * .05 * Math.min(1, spd); home -= turn; L.fast = cam.drag || Math.hypot(vyaw, vpit) > .05 || (rest > 4 && Math.abs(cam.pitch - .2) > .01); if (!cam.drag) { rest += dt; tw = Math.min(1, tw + dt * .4); const k = Math.exp(-dt * 1.6), g = clamp((rest - 4) / 2.5, 0, 1), back = 1 - Math.exp(-dt * 1.3 * g * g); cam.pitch += (.2 - cam.pitch) * back; let dy = home - cam.yaw; dy -= TAU * Math.round(dy / TAU); cam.yaw += dy * back; cam.yaw += vyaw * dt - turn * tw; cam.pitch = clamp(cam.pitch + vpit * dt, -1.45, 1.45); vyaw *= k; vpit *= k; } const P = cam.pitch + .02 * Math.sin(tc * .21); sp = Math.sin(P); cp = Math.cos(P); cr = Math.cos(cam.roll); sr = Math.sin(cam.roll);
-    for (let i = 0; i < act.length; i++) { const on = i === ti || S.hold[TOOLS[i]] > 0 || i === IMG && st === "draw" || i === PHONE && (S.tin > 0 || S.tout > 0); act[i] += ((on ? 1 : 0) - act[i]) * Math.min(1, dt * (on ? 6 : 1.3)); } load[0] += (clamp((S.watt[0] - 25) / 45, 0, 1) - load[0]) * dt * 2; load[1] += (clamp((S.watt[1] - 32) / 28, 0, 1) - load[1]) * dt * 2;
+    for (let i = 0; i < act.length; i++) { const on = i === ti || S.hold[TOOLS[i]] > 0 || i === PHONE && (S.tin > 0 || S.tout > 0); act[i] += ((on ? 1 : 0) - act[i]) * Math.min(1, dt * (on ? 6 : 1.3)); } load[0] += (clamp((S.watt[0] - 25) / 45, 0, 1) - load[0]) * dt * 2; load[1] += (clamp((S.watt[1] - 32) / 28, 0, 1) - load[1]) * dt * 2;
     // thinking sends waves through the gas that lift the dots as they pass
     wa -= dt; if (st === "think" && wa < 0) { wa = 1.05; waves.push([2.6, 3.1, 1.7]); } waves = waves.filter(w => (w[0] += dt * w[1]) < 13); land *= Math.exp(-dt * 2);
     const nw = waves.length, gain = .93 * Math.pow(clamp(35 / U0, 1, 4), .6) * (L.slot ? 1 : clamp(Math.pow(U0 / 32, .8), 1, 1.6)); const yc = Math.cos(cam.yaw), ys = Math.sin(cam.yaw); if (art) skyStars(yc, ys); else for (const s of stars) { const o = see(s[0] * yc - s[2] * ys, s[1], s[0] * ys + s[2] * yc); if (o[2] < -.2) L.dot(o[0], o[1], PALE, s[3]); } fr++;
@@ -474,7 +474,6 @@ function holeScene(L) {
     if (!b || b.ring) {
     acc += dt * (st === "tool" ? 300 : st === "read" ? 190 : st === "think" ? 8 : 0) * (big ? 1 : .55); while (acc > 1) { acc--; const k = st === "tool" ? ti : st === "read" ? [0, 5, 6, 8, 1][Math.random() * 5 | 0] : Math.random() * 10 | 0, g = () => Math.random() - Math.random(); parts.push([k, 0, (st === "tool" ? .4 : .33) + Math.random() * .08, g() * .55, g() * .06, g() * .4, Math.random() < .1 ? 1 : 0]); }
     // Telegram: messages from you fall in, messages to you stream back out
-    if (st === "draw") { pacc[2] += dt * 190 * (big ? 1 : .55); while (pacc[2] > 1) { pacc[2]--; const g = () => Math.random() - Math.random(); parts.push([IMG, 0, (.45 + Math.random() * .15) / clamp(spd, .08, 1.2), g() * .55, g() * .06, g() * .4, Math.random() < .12 ? 1 : 0, 1]); } }      // a picture being made streams out to Images
     const spill = (n, rate, k, way) => { pacc[n] += dt * rate * (big ? 1 : .55); while (pacc[n] > 1) { pacc[n]--; const g = () => Math.random() - Math.random(); parts.push([k, 0, (.6 + Math.random() * .2) / clamp(spd, .08, 1.2), g() * .55, g() * .06, g() * .4, Math.random() < .1 ? 1 : 0, way]); } };
     for (const k in S.hold) { const i = TOOLS.indexOf(k); if (i >= 0 && i !== ti) spill(3, 170, i, 0); }                 // a tool that was just used
     const ask = S.askT > 0 || S.replay ? PG.findIndex(g => g[1] === pageNow()) : -1; if (ask >= 0) { if (st === "write") spill(5, 170, 100 + ask, 1); else if (st === "read" || st === "think") spill(4, 130, 100 + ask, 0); }      // the question falls in from its page, the answer streams back
@@ -486,7 +485,7 @@ function holeScene(L) {
     // the tools and the notes, mails and people around them
     const hubs = TOOLS.map((nm, i) => { const alpha = b ? b.fadeMix + (1 - b.fadeMix) * ease(5.1 + i * .11, 5.8 + i * .11, b.t) : 1;
       if (!alpha) return {i, planet:1, a:0};
-      const a = hubA(i), r = hubR(i), x = r * Math.cos(a), y = hubH(i), z = r * Math.sin(a), o = see(x, y, z), p = [o[0], o[1], o[2]], A = act[i], src = st === "read" && [0, 5, 6, 8, 1].includes(i) ? .35 : 0; if (L.home && i === IMG) return {nm, i, p, a:A, planet:1}; if (!mini || A > .05) { const al = (.95 + .3 * p[2]) * Math.max(.75, lit), c = A > .05 || src ? GOLD : PALE; for (const f of leaf[i]) { const e = see(x + f[0], y + f[1], z + f[2]), ex = e[0], ey = e[1]; L.line(p[0], p[1], ex, ey, c, alpha * (.13 * al + .5 * A + src * .4)); L.orb(ex, ey, big ? 2.1 : 1.6, c, alpha * (1.5 + 2 * A) * al); } L.orb(p[0], p[1], (big ? 4.6 : 3.5) + A * 2, A > .05 ? HOT : [1, .95, .88], alpha * (2.6 * al + 2 * A)); if (A > .05) { L.orb(p[0], p[1], big ? 46 : 28, GOLD, alpha * A * .8); let lx = p[0], ly = p[1]; for (let k = 1; k <= 44; k++) { const t = k / 44, s = Math.pow(t, 1.4), b = a - Math.pow(t, 1.7) * 4, q = r - (r - 2.3) * s, e = see(q * Math.cos(b), y * (1 - s) * (1 - s), q * Math.sin(b)), ex = e[0], ey = e[1]; if (Math.hypot(ex - lx, ey - ly) < U * 1.6) L.line(lx, ly, ex, ey, HOT, alpha * A * .75); lx = ex; ly = ey; } } } return {nm:i === IMG && st === "draw" ? "Images, " + Math.round(S.pct) + "%" : i === PHONE && A > .3 ? (S.tout > 0 ? "Telegram, sending" : S.tin > 0 ? "Telegram, message in" : nm) : toolName(nm), i, p, a:A * alpha, alpha}; });
+      const a = hubA(i), r = hubR(i), x = r * Math.cos(a), y = hubH(i), z = r * Math.sin(a), o = see(x, y, z), p = [o[0], o[1], o[2]], A = act[i], src = st === "read" && [0, 5, 6, 8, 1].includes(i) ? .35 : 0; if (!mini || A > .05) { const al = (.95 + .3 * p[2]) * Math.max(.75, lit), c = A > .05 || src ? GOLD : PALE; for (const f of leaf[i]) { const e = see(x + f[0], y + f[1], z + f[2]), ex = e[0], ey = e[1]; L.line(p[0], p[1], ex, ey, c, alpha * (.13 * al + .5 * A + src * .4)); L.orb(ex, ey, big ? 2.1 : 1.6, c, alpha * (1.5 + 2 * A) * al); } L.orb(p[0], p[1], (big ? 4.6 : 3.5) + A * 2, A > .05 ? HOT : [1, .95, .88], alpha * (2.6 * al + 2 * A)); if (A > .05) { L.orb(p[0], p[1], big ? 46 : 28, GOLD, alpha * A * .8); let lx = p[0], ly = p[1]; for (let k = 1; k <= 44; k++) { const t = k / 44, s = Math.pow(t, 1.4), b = a - Math.pow(t, 1.7) * 4, q = r - (r - 2.3) * s, e = see(q * Math.cos(b), y * (1 - s) * (1 - s), q * Math.sin(b)), ex = e[0], ey = e[1]; if (Math.hypot(ex - lx, ey - ly) < U * 1.6) L.line(lx, ly, ex, ey, HOT, alpha * A * .75); lx = ex; ly = ey; } } } return {nm:i === PHONE && A > .3 ? (S.tout > 0 ? "Telegram, sending" : S.tin > 0 ? "Telegram, message in" : nm) : toolName(nm), i, p, a:A * alpha, alpha}; });
 
     if (L.home) { pv += ((over ? 0 : 1) - pv) * Math.min(1, dt * 3); pa += dt * TAU / 120 * pv; if (b) b.page = pa; PP = [];
       const put = (g, o, fixed, multi, c) => { const id = g[1], h = hov === id, asked = (S.askT > 0 || S.replay) && pageNow() === id, live = asked || hubs.some(u => u.a > .3 && feeds(u.i) === id), al = (.5 + .5 * clamp(o[2] + .45, 0, 1)) * (h ? 1.35 : 1);
@@ -500,11 +499,11 @@ function holeScene(L) {
           light *= 1 + 2.5 * (1 - ease(0, 2.1, Math.abs(delta))) * (1 - ease(3.3, 4.6, b.t)) * (1 - b.fadeMix);
         }
         L.dot(AC[c], AC[c + 1], d[4] ? GOLD : PALE, light); }
-      PG.forEach((g, i) => { if (g[1] === "images" && !(S.live && S.live.maker)) return; const id = g[1], col = LC[id], a = SPOT[i][1] + rot, r = SPOT[i][0], X = r * Math.cos(a), Z = r * Math.sin(a), o = planet(X, 0, Z), n = Math.min(6, CNT[id] || 0);
+      PG.forEach((g, i) => { const id = g[1], col = LC[id], a = SPOT[i][1] + rot, r = SPOT[i][0], X = r * Math.cos(a), Z = r * Math.sin(a), o = planet(X, 0, Z), n = Math.min(6, CNT[id] || 0);
         for (const [mr, on] of [[.85, 1], [1.4, n > 1]]) if (on) for (let k = 0; k < 64; k++) { const b = k / 64 * TAU, q = planet(X + mr * Math.cos(b), 0, Z + mr * Math.sin(b)); L.dot(q[0], q[1], col, .42); }
         for (let k = 0; k < Math.max(1, n); k++) { const mr = n ? (k % 2 ? 1.4 : .85) : .85, b = tc * (k % 2 ? .55 : .9) + k * TAU / Math.max(1, n) + i, q = planet(X + mr * Math.cos(b), 0, Z + mr * Math.sin(b)); L.star(q[0], q[1], big ? 2 : 1.6, col, n ? 1.9 : 1); }
         const ns = NS[id] || 1; if (ns > 1) for (let k = 0; k < ns; k++) { const b = tc * (ns === 3 ? 1.1 : 1.5) + k * TAU / ns + i, q = planet(X + .46 * Math.cos(b), 0, Z + .46 * Math.sin(b)), c = k ? MATE[k - 1] : col; L.star(q[0], q[1], big ? (k ? 3.2 : 3.8) : (k ? 2.5 : 3), c, k ? 2.8 : 3.4); L.star(q[0], q[1], big ? 12 : 9, c, .35); }
-        put([id === "images" && st === "draw" ? "Images " + Math.round(S.pct) + "%" : g[0], id, CNT[id] || 0], [o[0], o[1], o[2]], false, ns > 1, col); });
+        put([g[0], id, CNT[id] || 0], [o[0], o[1], o[2]], false, ns > 1, col); });
       }
       if (L.slot) put(["Approve", "approve", CNT.approve || 0], [cx - 7.6 * U, H - 30, 1], true, false, LC.approve);
       for (const u of hubs) if (u.a > .05 && feeds(u.i)) { const p = PP.find(q => q.id === feeds(u.i)); const g = PG.findIndex(q => q[1] === feeds(u.i)); if (!p || g < 0 || u.planet) continue;      // the link curves around the hole, never across it
@@ -541,7 +540,7 @@ const CNT = {};
 const CAP = id => { const n = CNT[id] || 0, s = (k, one, many) => k + " " + (k === 1 ? one : many);
   return {inbox:n ? s(n, "thing", "things") + " found on your screen" : "Plans, deadlines and promises", email:n ? s(n, "email needs", "emails need") + " you" : "Sorted email and drafts",
     people:n ? s(n, "follow-up", "follow-ups") + " waiting" : "Everyone you've met", chat:"Talk to Qwen4", research:"Deep briefs on anything", solve:"Solve what's on your screen",
-    images:S.state === "draw" ? "Making your picture now" : "Pauses Qwen4 while it draws", approve:n ? n + " waiting for approval" : "Nothing waiting"}[id]; };
+    approve:n ? n + " waiting for approval" : "Nothing waiting"}[id]; };
 
 /* ================= the panel ================= */
 const txt = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } }, htm = (e, v) => { if (e._v !== v) { e._v = v; e.innerHTML = v; } };
@@ -560,17 +559,17 @@ function mount(size, root, w, h, was) {
   const hb = [...hw.children], fb = fig.querySelectorAll("b"), recap = fig.querySelector(".w2 span"), bars = [...fig.querySelectorAll(".day i")]; let sig = "";
   function chart() { x.setTransform(q, 0, 0, q, 0, 0); x.clearRect(0, 0, CW, 46); const n = S.hist.length, off = S.ht / .2, X = i => CW - 3 - (n - 1 - i + off) * (CW / 200), top = Math.max(34, ...S.hist.map(v => v[0])), Y = v => 43 - v / top * 38; x.lineWidth = 1.4; x.lineJoin = "round"; for (let i = Math.max(1, n - 202); i < n;) { const k = S.hist[i][1]; x.beginPath(); x.moveTo(X(i - 1), Y(S.hist[i - 1][0])); while (i < n && S.hist[i][1] === k) { x.lineTo(X(i), Y(S.hist[i][0])); i++; } x.strokeStyle = HEX[k]; x.globalAlpha = S.hist[i - 1][0] < .5 ? .35 : 1; x.stroke(); } x.globalAlpha = 1; }
   function top() {               // the big number: several times a second
-    const im = S.live && S.live.images, dw = st0 => st0 === "draw" && im && im.job, st = S.state, tl = st === "read" || st === "tool" || st === "stuck", A = S.live; if (m._c !== st) { m._c = st; m.style.setProperty("--c", "#ffd9a8"); }
-    const off = !A ? "Connecting" : st !== "idle" ? "" : im && im.status === "starting" ? "Image maker is starting" : im && im.status === "ready" ? "Image maker is ready" : im && im.status === "stopping" ? "Qwen4 is coming back" : A.model === "ready" ? (warming(A) ? "Qwen4 warming up" : "") : A.model === "loading" ? "Qwen4 is loading" : A.model === "paused" ? "Qwen4 is paused" : A.model === "error" ? "Qwen4 has an error" : "Qwen4 is off";
-    txt(now.children[0], (S.replay ? "Replay: " : "") + (off || (dw(st) && im.job.edit ? "Editing a photo" : dw(st) ? "Drawing a picture" : WORD[st]) + (st === "tool" ? " " + (S.tool ? toolName(S.tool) : "a tool") : "")));
-    txt(now.children[1].firstChild, dw(st) ? "" + Math.round(S.pct) : (tl ? S.since : S.tps).toFixed(1)); txt(now.children[1].lastChild, dw(st) ? "%" : tl ? "seconds" : "tokens/s");
-    txt(now.children[2], dw(st) ? Math.round(S.since) + " s so far" : st === "stuck" ? "nothing new for a while" : S.who && st !== "idle" ? "for " + (S.who === "You" ? "you" : S.who) + (st !== "tool" && Object.keys(S.hold).length ? ", used " + Object.keys(S.hold).map(toolName).join(" and ") : "") : off ? "" : "ready when you are"); }
+    const st = S.state, tl = st === "read" || st === "tool" || st === "stuck", A = S.live; if (m._c !== st) { m._c = st; m.style.setProperty("--c", "#ffd9a8"); }
+    const off = !A ? "Connecting" : st !== "idle" ? "" : A.model === "ready" ? (warming(A) ? "Qwen4 warming up" : "") : A.model === "loading" ? "Qwen4 is loading" : A.model === "paused" ? "Qwen4 is paused" : A.model === "error" ? "Qwen4 has an error" : "Qwen4 is off";
+    txt(now.children[0], (S.replay ? "Replay: " : "") + (off || WORD[st] + (st === "tool" ? " " + (S.tool ? toolName(S.tool) : "a tool") : "")));
+    txt(now.children[1].firstChild, (tl ? S.since : S.tps).toFixed(1)); txt(now.children[1].lastChild, tl ? "seconds" : "tokens/s");
+    txt(now.children[2], st === "stuck" ? "nothing new for a while" : S.who && st !== "idle" ? "for " + (S.who === "You" ? "you" : S.who) + (st !== "tool" && Object.keys(S.hold).length ? ", used " + Object.keys(S.hold).map(toolName).join(" and ") : "") : off ? "" : "ready when you are"); }
   function rest() {              // everything below it: only when something changed
     const A = S.live; if (!A) return; ap.hidden = !A.approve; txt(ap, A.approve + " waiting for approval"); if (CNT.approve == null) CNT.approve = A.approve; if (size === "mini" || size === "home") return;
-    const cur = S.replay || S.job || {who:"Ready", s:[]}, s2 = JSON.stringify([A.day, A.gpu, A.ram, A.ctx, A.log, cur, !!(A.images && A.images.job)]); if (s2 === sig) return; sig = s2;
+    const cur = S.replay || S.job || {who:"Ready", s:[]}, s2 = JSON.stringify([A.day, A.gpu, A.ram, A.ctx, A.log, cur]); if (s2 === sig) return; sig = s2;
     const rs = [cur, ...A.log], tot = r => r.s.reduce((a, s) => a + s[1], 0), mx = Math.max(8, ...rs.map(tot));
     [...rows.children].forEach((b, i) => { const r = rs[i], [a, g, e] = b.children; b.style.visibility = r ? "" : "hidden"; if (!r) return; txt(a, r.who); htm(g, r.s.map(s => '<i style="width:' + (s[1] / mx * 100).toFixed(1) + "%;background:" + HEX[s[0]] + (i ? ";opacity:.6" : "") + '"></i>').join("")); txt(e, tot(r) ? tot(r).toFixed(1) + " s" : ""); });
-    txt(steps, cur.s.length ? cur.s.slice(-4).map(s => (s[2] || (s[0] === "tool" ? "Tool" : WORD[s[0]])) + " " + s[1].toFixed(1)).join("  ›  ") : A.images && A.images.job ? "Making a picture" : "Nothing running");
+    txt(steps, cur.s.length ? cur.s.slice(-4).map(s => (s[2] || (s[0] === "tool" ? "Tool" : WORD[s[0]])) + " " + s[1].toFixed(1)).join("  ›  ") : "Nothing running");
     const hwRows = A.gpu.slice(0, 2).map(g => [g.name, g.used, g.total, g.temp + "°C, " + g.watt + " W"]); hwRows.push(["PC memory", A.ram[0], A.ram[1], "chat is " + A.ctx + "% full"]);
     hb.forEach((b, i) => { const v = hwRows[i]; b.hidden = !v; if (!v) return; const [n, g, u, t] = b.children; txt(n, v[0]); htm(g, v[1].toFixed(1) + "<small> / " + v[2] + " GB</small>"); const pc = (v[1] / v[2] * 100).toFixed(0) + "%"; if (u._v !== pc) { u._v = pc; u.firstChild.style.width = pc; } txt(t, v[3]); });
     const D = A.day, cost = p => ((D.read * p[0] + D.cached * p[1] + D.wrote * p[2]) / 1e6).toFixed(2), range = p => "$" + cost(p[0]) + "<small> to </small>" + cost(p[1]);
@@ -609,7 +608,7 @@ function frame(now) { raf = 0; if (!awake() || !mon) return; const calm = S.stat
   } else mon.draw(dt);
   slow += dt; if (slow > .2) { slow = 0; mon.top(); } const b = performance.now(); perf.frames++; perf.ms += b - a; cost += (b - a - cost) * .1; raf = 1; setTimeout(() => requestAnimationFrame(frame), Math.max(0, gap - (b - now) - 2)); }
 async function poll() { clearTimeout(timer); if (!size) return; let wait = 2000;
-  if (!document.hidden) { try { const r = await (await fetch("/api/monitor")).json(); S.live = r; asleep = r.minimized; take(); if (boot || watchOff) { try { reading(r); } catch (e) { failed(e); } } if (mon && !asleep) mon.rest(); wait = asleep ? 2000 : r.state === "idle" && !(r.images && r.images.job) ? 600 : 300; } catch (e) { S.live = null; } }
+  if (!document.hidden) { try { const r = await (await fetch("/api/monitor")).json(); S.live = r; asleep = r.minimized; take(); if (boot || watchOff) { try { reading(r); } catch (e) { failed(e); } } if (mon && !asleep) mon.rest(); wait = asleep ? 2000 : r.state === "idle" ? 600 : 300; } catch (e) { S.live = null; } }
   if (awake() && !raf) { raf = 1; requestAnimationFrame(frame); } clearTimeout(timer); timer = setTimeout(poll, wait); }
 function show(v) { if (v === "back") v = onHome ? "home" : side; if (onHome && !v) v = "home"; if (v !== "home" && v !== "full" && !onHome) { side = v; try { localStorage.setItem("brainside", v); } catch (e) {} }
   if (!v && boot) boot.away = true; size = v; S.replay = null; opts.changed(v); build(); if (v) poll(); else { S.hist = []; clearTimeout(timer); } }

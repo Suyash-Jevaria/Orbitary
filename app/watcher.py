@@ -255,7 +255,7 @@ def _norm(line):
     return re.sub(r"\s+", " ", line).strip()
 
 
-OWN_TITLES = ("orbitary", config.NAME.lower(), "autopilot", "habits", "suggestions", "inbox", "image maker", "screen solve",
+OWN_TITLES = ("orbitary", config.NAME.lower(), "autopilot", "habits", "suggestions", "inbox", "screen solve",
               "research desk", "researching")
 
 

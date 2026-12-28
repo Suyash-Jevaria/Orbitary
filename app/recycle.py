@@ -62,38 +62,6 @@ def chat_history():
     return {"count": len(rows), "file": name}
 
 
-def image_history():
-    """Image maker: the prompt list goes to a file in the Recycle Bin; the list and the log lines about pictures are
-    cleared. The pictures themselves are kept (delete those one by one in the Images window)."""
-    from . import imagegen
-    jobs = sorted(imagegen.JOBS.values(), key=lambda j: j["id"])
-    log_path = os.path.join(config.LOGS, "app.log")
-    keys = ("image made in", "image failed", "photo edit")
-    try:
-        with open(log_path, encoding="utf-8", errors="replace") as f:
-            log_lines = f.readlines()
-    except OSError:
-        log_lines = []
-    pic_lines = [ln for ln in log_lines if any(k in ln for k in keys)]
-    if not jobs and not pic_lines:
-        return {"count": 0, "file": None}
-    out = ["Image maker prompts\n"]
-    for j in jobs:
-        out.append(f"\n[{time.strftime('%Y-%m-%d %H:%M', time.localtime(j['started']))}] "
-                   f"{'EDIT' if j['edit'] else 'NEW'} {j['status']} {j.get('file') or ''}\n{j['prompt']}\n")
-    if pic_lines:
-        out.append("\nFrom the app log:\n" + "".join(pic_lines))
-    name = _save_and_recycle(config.NAME + " image prompts", "".join(out))
-    for k, j in list(imagegen.JOBS.items()):
-        if j["status"] not in ("queued", "generating"):
-            imagegen.JOBS.pop(k, None)
-    if pic_lines:
-        with open(log_path, "w", encoding="utf-8") as f:
-            f.writelines(ln for ln in log_lines if not any(k in ln for k in keys))
-    config.log("image prompt history deleted (sent to the Recycle Bin)")
-    return {"count": len(jobs) + len(pic_lines), "file": name}
-
-
 def autopilot_history():
     """Autopilot: the screen notes and the app/window log go to a file in the Recycle Bin, then out of the app."""
     from . import db, learn, watcher

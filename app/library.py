@@ -11,8 +11,9 @@ from html import unescape
 from . import config, db
 
 DOCS = os.path.join(os.path.expanduser("~"), "Documents")
-LIBRARY = os.path.join(DOCS, config.NAME + " Library")
-RESEARCH = os.path.join(DOCS, config.NAME + " Research")
+# private\app.json can keep other folders ("library", "research"), e.g. ones made under an earlier name
+LIBRARY = os.path.normpath(os.path.expanduser(config.APP.get("library") or os.path.join(DOCS, config.NAME + " Library")))
+RESEARCH = os.path.normpath(os.path.expanduser(config.APP.get("research") or os.path.join(DOCS, config.NAME + " Research")))
 TYPES = {".pdf", ".docx", ".txt", ".md", ".html", ".htm"}
 CHUNK, OVERLAP = 1400, 200
 os.makedirs(LIBRARY, exist_ok=True)

@@ -71,7 +71,7 @@ EMBED_JS = """<script>if (window.top !== window) { document.documentElement.clas
 
 def app_page(doc, acc, title=None):
     """Give a server-made page the app's look in its color, and make it work inside the app window.
-    title: a full page (Habits, Images, Suggestions) gets the Inbox layout: centered column, big title, card rows."""
+    title: a full page (Habits, Suggestions) gets the Inbox layout: centered column, big title, card rows."""
     css = APP_CSS + ":root{--acc:" + acc + "}"
     if title:
         css += LAYOUT_CSS
@@ -90,7 +90,7 @@ html body h3{margin:26px 0 8px;font:400 15px var(--sans);letter-spacing:0;text-t
 
 
 ACC = {"research": "#a9b5ee", "solve": "#e6d48a", "quick": "#8fb9ec",
-       "habits": "#8fd0c8", "autopilot": "#ffd9a8", "suggest": "#ffd9a8", "images": "#8fd0c8"}
+       "habits": "#8fd0c8", "autopilot": "#ffd9a8", "suggest": "#ffd9a8"}
 
 BASE_CSS += """
 .prog{margin:14px 0 4px}.prog .ph{display:flex;justify-content:space-between;align-items:baseline;font:11px var(--mono);
@@ -462,12 +462,6 @@ listen(cur);
 def solve_window():
     """The one Screen Solve window (app/ui/solve.html) with the popup styles."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "solve.html"), encoding="utf-8") as f:
-        return f.read().replace("/*CSS*/", QUICK_CSS, 1).replace("</style>", THEME_CSS + "</style>", 1)
-
-
-def images_window():
-    """The Image maker window (app/ui/images.html) with the popup styles."""
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "images.html"), encoding="utf-8") as f:
         return f.read().replace("/*CSS*/", QUICK_CSS, 1).replace("</style>", THEME_CSS + "</style>", 1)
 
 

@@ -4,7 +4,7 @@
 - tasks and promises ("I'll send it tonight", "can you send me...") -> an Approve card to add a to-do
 
 Step 1 is cheap rules (no AI). Only text that matches goes to Qwen4 (step 2), in the background: chat always goes first,
-and it waits while the Image maker is on. Nothing is added to the calendar or to-dos without the user's Approve."""
+and it waits while a game is open. Nothing is added to the calendar or to-dos without the user's Approve."""
 import hashlib
 import json
 import os
@@ -405,7 +405,7 @@ def notify_plain(title, line="", key=None):
 
 
 def worker():
-    from . import imagegen, llm, watcher
+    from . import llm, watcher
     for _ in range(60):                     # pre-read the instructions once Qwen4 is up, so the first real read is quick
         try:
             if llm.STATE["status"] == "ready" and not llm.STATE["warming"]:
@@ -416,8 +416,8 @@ def worker():
         time.sleep(10)
     while True:
         item = _q.get()[2]
-        while imagegen.STATE["status"] != "off" or llm.PAUSED["why"] or watcher.STATE["status"] == "game":
-            STATE["status"] = "waiting (a game is open)" if watcher.STATE["status"] == "game" else "waiting (Image maker is on)"
+        while watcher.STATE["status"] == "game":
+            STATE["status"] = "waiting (a game is open)"
             time.sleep(10)
         for attempt in range(20):                        # each chat message can interrupt a read: keep trying
             try:

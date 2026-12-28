@@ -317,8 +317,8 @@ def worker():
         due = time.time() - (db.kv_get("habits_learned_at", 0) or 0) > 20 * 3600
         if due or _soon.is_set():
             _soon.clear()
-            from . import imagegen, llm, watcher
-            if watcher.settings()["on"] and imagegen.STATE["status"] == "off" and not llm.PAUSED["why"]:
+            from . import watcher
+            if watcher.settings()["on"]:
                 try:
                     learn()
                 except Exception as e:

@@ -8,7 +8,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (agent, canvas, config, db, engine, google, hotkeys, imagegen, llm, monitor, pages, prompts, recycle, research, setup, telegram,
+from . import (agent, canvas, config, db, engine, google, hotkeys, llm, monitor, pages, prompts, recycle, research, setup, telegram,
                tools, update, watcher, window)
 
 ALLOWED_HOSTS = {f"127.0.0.1:{config.PORT}", f"localhost:{config.PORT}"}
@@ -87,7 +87,6 @@ def state():
                         for a in db.waiting_actions()],
             "google": google.status(), "demo": config.DEMO,
             "canvas": canvas.status(),
-            "images": imagegen.status(),
             "autopilot": {"on": watcher.settings()["on"], "paused_until": watcher.status()["paused_until"]},
             "go_req": dict(__import__("app.inbox", fromlist=["OPEN_REQ"]).OPEN_REQ),   # "show this page" (main window)
             "wheel_key": hotkeys.STATE.get("wheel"),                                   # Shortcut Wheel key in use
@@ -219,8 +218,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/state":
             return self._send(200, state())
         if u.path == "/api/monitor":                  # the Brain panel (names and numbers only)
-            return self._send(200, {**monitor.live(), "maker": imagegen.available(), "approve": db.q("SELECT COUNT(*) n FROM actions WHERE status='waiting'", one=True)["n"],
-                                    "model": llm.STATE["status"], "minimized": window.minimized(), "covered": window.covered(), "images": imagegen.live()})
+            return self._send(200, {**monitor.live(), "approve": db.q("SELECT COUNT(*) n FROM actions WHERE status='waiting'", one=True)["n"],
+                                    "model": llm.STATE["status"], "minimized": window.minimized(), "covered": window.covered()})
         if u.path == "/brain.js":
             return self._file("brain.js", "text/javascript; charset=utf-8")
         if u.path == "/api/stats":
@@ -304,21 +303,6 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/suggest":
             from . import spotter
             return self._send(200, {"items": spotter.recent(25)})
-        if u.path == "/images":                        # the Image maker window
-            return self._send(200, pages.app_page(pages.images_window(), pages.ACC["images"], "Image maker").encode("utf-8"), "text/html; charset=utf-8")
-        if u.path == "/api/images":
-            jobs = [imagegen.job_view(j) for j in sorted(imagegen.JOBS.values(), key=lambda j: -j["id"])[:12]]
-            hidden = bool(urllib.parse.parse_qs(u.query).get("hidden"))
-            return self._send(200, {"maker": imagegen.status(), "jobs": jobs,
-                                    "gallery": imagegen.gallery(hidden=hidden), "hidden": hidden,
-                                    "hidden_count": len(imagegen.gallery(hidden=True))})
-        m = re.fullmatch(r"/api/images/file/([^/]+)", u.path)
-        if m:                                          # a saved picture (only files in Documents\Orbitary Images)
-            fp = imagegen.file_path(urllib.parse.unquote(m.group(1)), bool(urllib.parse.parse_qs(u.query).get("hidden")))
-            if not fp:
-                return self._send(404, {})
-            with open(fp, "rb") as f:
-                return self._send(200, f.read(), "image/png" if fp.lower().endswith(".png") else "image/jpeg")
         if u.path == "/solve":                         # the one Screen Solve window (Ctrl+Alt+A)
             return self._send(200, pages.app_page(pages.solve_window(), pages.ACC["solve"]).encode("utf-8"),
                               "text/html; charset=utf-8")
@@ -561,7 +545,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"error": "unknown"})
         if p == "/api/open":                       # open an Orbitary window, or bring the open one to the front
             page = str(body.get("page") or "/")
-            inside = {"/autopilot": "settings", "/settings": "settings", "/habits": "habits", "/images": "images",
+            inside = {"/autopilot": "settings", "/settings": "settings", "/habits": "habits",
                       "/inbox": "inbox", "/people": "people", "/email": "email", "/track": "track", "/today": "today", "/chat": "chat"}
             if page in inside:                     # these are pages inside the main window now
                 import time
@@ -587,38 +571,6 @@ class Handler(BaseHTTPRequestHandler):
         if m:                                       # Screen Solve: solve again with the text the user corrected
             nid = hotkeys.resolve(int(m.group(1)), str(body.get("text") or "")[:12000], body.get("mode"))
             return self._send(200, {"id": nid, "mode": hotkeys.QUICK[nid].get("mode")})
-        if p == "/api/images/mode":                 # Image maker on/off (pauses / brings back Qwen4)
-            try:
-                imagegen.turn_on() if body.get("on") else imagegen.turn_off()
-            except ValueError as e:
-                return self._send(200, {"ok": False, "error": str(e)})
-            return self._send(200, {"ok": True})
-        if p == "/api/images/generate":
-            ref = str(body.get("ref") or "")
-            ref = ref.split(",", 1)[1] if ref.startswith("data:") else ref
-            if not ref and body.get("ref_file"):
-                fp = imagegen.file_path(str(body["ref_file"]), bool(body.get("ref_hidden")))
-                if fp:
-                    with open(fp, "rb") as f:
-                        ref = base64.b64encode(f.read()).decode("ascii")
-            try:
-                return self._send(200, {"ok": True, "id": imagegen.generate(str(body.get("prompt") or ""),
-                                                                            str(body.get("size") or "square"),
-                                                                            body.get("seed", -1), ref or None)})
-            except ValueError as e:
-                return self._send(200, {"ok": False, "error": str(e)})
-        if p == "/api/images/cancel":
-            imagegen.cancel(int(body.get("id") or 0))
-            return self._send(200, {"ok": True})
-        if p in ("/api/images/hide", "/api/images/delete"):   # move to / out of Non P, or to the Recycle Bin
-            try:
-                name, hidden = str(body.get("name") or ""), bool(body.get("hidden"))
-                if p.endswith("hide"):
-                    return self._send(200, {"ok": True, "name": imagegen.hide(name, hidden)})
-                imagegen.delete(name, hidden)
-                return self._send(200, {"ok": True})
-            except (ValueError, RuntimeError, OSError) as e:
-                return self._send(200, {"ok": False, "error": str(e)})
         if p == "/api/autopilot":                   # on/off, pause, how often, skip lists, scan now
             ch = {}
             if "on" in body:
@@ -698,18 +650,13 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/autopilot/delete_note":
             watcher.delete_note(int(body.get("id") or 0))
             return self._send(200, {"ok": True})
-        if p in ("/api/history/chat", "/api/history/images", "/api/history/autopilot"):   # saved to the Recycle Bin
+        if p in ("/api/history/chat", "/api/history/autopilot"):   # saved to the Recycle Bin
             try:
-                r = recycle.chat_history() if p.endswith("chat") else recycle.image_history() if p.endswith("images") \
-                    else recycle.autopilot_history()
+                r = recycle.chat_history() if p.endswith("chat") else recycle.autopilot_history()
                 return self._send(200, {"ok": True, **r})
             except Exception as e:
                 config.log("history delete failed:", type(e).__name__, e)
                 return self._send(200, {"ok": False, "error": str(e)})
-        if p == "/api/images/open_folder":
-            os.makedirs(imagegen.OUT, exist_ok=True)
-            os.startfile(imagegen.OUT)
-            return self._send(200, {"ok": True})
         if p == "/api/solve/new":                   # Screen Solve window: start a fresh conversation
             hotkeys.new_thread()
             return self._send(200, {"ok": True})

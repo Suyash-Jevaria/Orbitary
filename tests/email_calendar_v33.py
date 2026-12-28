@@ -102,7 +102,6 @@ def install_stubs(with_identity=True):
         pass
     llm.Preempted = Preempted
     llm.STATE = {"status": "ready", "warming": False}
-    llm.PAUSED = {"why": ""}
 
     def json_call(prompt, max_tokens=300, purpose="side", **k):
         LOG["llm"].append((purpose, prompt))
@@ -647,9 +646,7 @@ def flaky(item):
         raise _llm.Preempted()                                 # a chat message interrupted the read
     return []
 real_read, spotter.read_snippet = spotter.read_snippet, flaky
-ig = sys.modules.get("app.imagegen") or types.ModuleType("app.imagegen")
-ig.STATE = {"status": "off"}; sys.modules["app.imagegen"] = ig; sys.modules["app"].imagegen = ig
-_llm.PAUSED, _llm.chat_active = {"why": ""}, lambda: False
+_llm.chat_active = lambda: False
 _llm.STATE = {"status": "ready", "warming": False}
 flaky_w = spotter.read_snippet
 tries.append(0); threading.Thread(target=spotter.worker, daemon=True).start(); time.sleep(.5); tries.clear()

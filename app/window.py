@@ -21,10 +21,10 @@ def chrome():
 
 
 # One window per kind: opening one that's already open brings it to the front instead of making another.
-TITLES = {"/": config.NAME, "/autopilot": "Autopilot", "/images": "Image maker", "/habits": "Habits",
+TITLES = {"/": config.NAME, "/autopilot": "Autopilot", "/habits": "Habits",
           "/research": config.NAME + ": Research", "/about": config.NAME + ": About me", "/instructions": config.NAME + ": Instructions",
           "/solve": "Screen Solve"}
-SIZES = {"/": (1320, 880), "/autopilot": (760, 860), "/images": (900, 900), "/habits": (720, 860),
+SIZES = {"/": (1320, 880), "/autopilot": (760, 860), "/habits": (720, 860),
          "/research": (980, 860), "/about": (720, 720), "/instructions": (980, 860)}
 
 
@@ -128,7 +128,7 @@ def route(url):
         return "solve", None
     if path.startswith("/research"):
         return "research", full
-    inside = {"/autopilot": "settings", "/settings": "settings", "/habits": "habits", "/images": "images",
+    inside = {"/autopilot": "settings", "/settings": "settings", "/habits": "habits",
               "/inbox": "inbox", "/people": "people", "/email": "email", "/track": "track", "/today": "today", "/chat": "chat"}
     if path in inside:
         return inside[path], None

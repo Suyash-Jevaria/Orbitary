@@ -540,8 +540,8 @@ def data():
 
 
 def _ai_free():
-    from . import imagegen, llm
-    return imagegen.STATE["status"] == "off" and not llm.PAUSED["why"] and llm.STATE["status"] == "ready" \
+    from . import llm
+    return llm.STATE["status"] == "ready" \
         and not llm.STATE["warming"] and not llm.chat_active()
 
 

@@ -9,12 +9,13 @@ All three files are optional JSON.
 ```json
 {
   "name": "My Assistant",          // shown in the window, taskbar, notifications, Telegram; also names the
-                                   // Documents folders: "<name> Library", "<name> Research", "<name> Images"
+                                   // Documents folders: "<name> Library", "<name> Research"
+  "library": "~/Documents/Old Name Library",    // keep using folders made under an earlier name (optional)
+  "research": "~/Documents/Old Name Research",
   "port": 8195,                    // the app's own port
   "llama_port": 8181,              // the AI engine's port
   "ai": "D:\\models\\ai",          // where the ai folder is, if not next to the app
   "engine_exe": "Orbitary Engine.exe",
-  "image_exe": "orbitary-image.exe",
   "updates": false,                // false: no in-app updates (for a copy run from git)
   "defaults": {"reasoning": "low"} // settings used until changed in Settings
 }

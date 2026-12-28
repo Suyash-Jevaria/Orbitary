@@ -99,7 +99,6 @@ def install_stubs():
         pass
     llm.Preempted = Preempted
     llm.STATE = {"status": "ready", "warming": False}
-    llm.PAUSED = {"why": ""}
 
     def json_call(prompt, max_tokens=700, purpose="side"):
         """Same request as app.llm.json_call, sent straight to the running llama-server (no start/stop, slot 2)."""

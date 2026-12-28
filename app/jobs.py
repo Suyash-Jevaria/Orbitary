@@ -1,6 +1,6 @@
 """Everything Orbitary starts closes when it closes, for any reason: Quit, a crash, or End task in Task Manager.
 
-Windows "job object": every program the app starts (Qwen4's llama-server, the Image maker, the corner popups, the screen
+Windows "job object": every program the app starts (Qwen4's llama-server, the corner popups, the screen
 reader, the hidden Firefox, PowerShell helpers, its own window) is put in one job. The app holds the only handle to it,
 and Windows closes every program in the job the moment that handle goes away, which happens when the app's process ends.
 
