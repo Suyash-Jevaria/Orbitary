@@ -60,7 +60,7 @@ def pc():
     drv = int(re.match(r"\d+", card["driver"]).group()) if card and re.match(r"\d+", card["driver"]) else 0
     checks = [
         {"name": "Graphics card", "ok": bool(card and not small),
-         "text": " + ".join(f"{c['name']}, {round(c['total'] / 1024)} GB" for c in (engine.pair() or [card])) + (". Works, but 6 GB or more is faster." if small else "") if card
+         "text": " + ".join(f"{c['name']}, {round(c['total'] / 1024)} GB" for c in (engine.on_cards() or engine.pair() or [card])) + (". Works, but 6 GB or more is faster." if small else "") if card
          else (f"{other}. " if other else "") + "No NVIDIA card, so answers will be slow."},
         *([{"name": "NVIDIA driver", "ok": drv >= MIN_DRIVER and not broken,
             "text": "It isn't answering. Update it from nvidia.com, then restart your PC." if broken else

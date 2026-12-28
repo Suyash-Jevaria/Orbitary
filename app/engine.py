@@ -141,8 +141,32 @@ def gpu():
     return max(gpus(), key=lambda g: (g["total"], -g["index"]), default=None)
 
 
+def on_cards():
+    """The cards that hold the whole Full model with no experts in RAM, smaller card first, or [].
+    One card when it's big enough alone. Free memory counts too, so a busy screen card falls back to the plans below.
+    With three or more cards only the two biggest are used."""
+    two = sorted(gpus(), key=lambda g: (-g["total"], g["index"]))[:2]
+    if two and two[0]["total"] >= ON_CARDS["one_mib"] and two[0]["free"] >= ON_CARDS["one_free_mib"]:
+        return two[:1]
+    if (len(two) == 2 and two[1]["total"] >= SMALL_MIB and sum(c["total"] for c in two) >= ON_CARDS["need_mib"]
+            and sum(c["free"] for c in two) >= ON_CARDS["need_free_mib"]):
+        return two[::-1]
+    return []
+
+
+def split(cards):
+    """-ts for on_cards(): each card's share of the layers, from its memory minus what every card needs besides layers.
+    Uses free memory, so a card the screen keeps busy gets fewer layers. Fits the one measurement: 12 + 6 GB with about
+    500 MiB in use on each gives 32,10 (the 6 GB card first, written 10,32)."""
+    room = [max(1, c["free"] - ON_CARDS["per_card_mib"]) for c in cards]
+    parts = [round(42 * r / sum(room)) for r in room]
+    return ",".join(str(max(1, p)) for p in parts)
+
+
 def pair():
     """The two cards that share the Full model, biggest first, or []. One card with lots of memory does better alone."""
+    if on_cards():
+        return []
     two = sorted(gpus(), key=lambda g: (-g["total"], g["index"]))[:2]
     if len(two) < 2 or two[1]["total"] < MODELS["full"]["vram_mib"]:
         return []
@@ -219,7 +243,16 @@ def has_engine():
 
 
 def has_model(key):
+    """All its files are there. For Full, the n-gram table (PLE) can stand in for part 2."""
+    if key == "full" and _have(MODELS["full"]["files"][0]) and not _have(MODELS["full"]["files"][1]):
+        return os.path.isfile(ple())
     return key in MODELS and all(_have(f) for f in MODELS[key]["files"])
+
+
+def use_ple():
+    """Part 2 of Full is missing but the full-size n-gram table is there: llama.cpp reads the table from it (--ple).
+    Measured on the PC this was built on: this is how its own setup runs (notes/PC.md)."""
+    return not _have(MODELS["full"]["files"][1]) and os.path.isfile(ple())
 
 
 def chosen():
@@ -250,6 +283,22 @@ LAST_STEP = 4
 WORK_MIB, MARGIN_MIB, MTP_MIB = 3500, 350, 500          # what the full model needs besides its cache, spare room, word guessing
 # Two 6 GB cards, measured: 13 parts of the layers on the first card and 7 on the second. The cache is the total for both.
 TWO = {"ctx": 65536, "ub": 1024, "mtp": True, "cache": 4600, "split": "13,7"}
+# The whole model on the cards: no experts in RAM, no expert cache, no second copy in RAM (--load-mode none).
+# Measured 2026-12-26 on an RTX 3060 12 GB + RTX 2060 6 GB (screen on the 2060), -ts 10,32, -ub 1024, MTP 2, 64K, 3 slots:
+# reading 1108-1195 tok/s, writing 67-75 tok/s, 0.9 / 1.1 GB spare on the cards, 6.8-8.6 GB RAM free.
+# The same pair with the experts in RAM (what this file did before): reading 691-816 tok/s.
+# need_mib: 18,432 MiB worked with ~2 GB spare, so 18,000 is the floor (a guess between the two); need_free_mib: the
+# same pair used ~16.4 GB, so 16,000 free is the floor (a guess). per_card_mib: what each card needs besides its layers,
+# worked out from the measured 10,32 split.
+# One card: Ora's model card says the weights take 11.1 GB on the card (the n-gram table, part 2, stays in RAM) and it ran
+# on a 16 GB T4. So one_mib is 16,000 (measured by Ora, not by us; our settings on one 16 GB card are a guess).
+ON_CARDS = {"ctx": 65536, "ub": 1024, "mtp": True, "need_mib": 18000, "need_free_mib": 16000, "per_card_mib": 2850,
+            "one_mib": 16000, "one_free_mib": 14500}
+PLE_NAME = "Qwen4-35B-A3B-ngram-Q8_0.gguf"                # the full-size n-gram table, only if the user put it in ai\\model\\ngram
+
+
+def ple():
+    return os.path.join(config.LLAMA_DIR, "ngram", PLE_NAME)
 NOW = {"ctx": config.CTX, "on": ""}                      # how much the running AI can remember at once, and what it runs on
 SMALL_MIB = 5500                                         # cards below this get plan_small()
 SMALL = {"work": 3000, "margin": 200}                    # measured without a cache: 2,603 MiB on an RTX 2060, up to 3.0 GB on a 4 GB T500
@@ -322,8 +371,11 @@ def args(vision=False):
         return fixed_args(vision)
     add_runtime()
     key, step = chosen(), int(config.settings().get("engine_step") or 0)
-    both = pair() if key == "full" else []
-    if both and step == 0:
+    whole = on_cards() if key == "full" else []
+    both = whole or (pair() if key == "full" else [])
+    if whole and step == 0:
+        cards, p = whole, {**ON_CARDS, "split": split(whole) if len(whole) == 2 else ""}
+    elif both and step == 0:
         cards, p = both, dict(TWO)
     else:
         card = gpu()
@@ -348,10 +400,17 @@ def args(vision=False):
         a += ["--fit", "on", "--fit-target", str(p["target"])]          # llama.cpp works out how much fits
         if dev is not None:
             a += ["-dev", dev or "none"]
+    elif "need_mib" in p:
+        # The whole model on the cards. --load-mode none: no second copy in RAM (with mmap free RAM fell to 0.2 GB, same speed).
+        a += ["-dev", ",".join(f"CUDA{i}" for i in range(len(cards))), "-ngl", "99", "--fit", "off",
+              "--load-mode", "none", "--lazy-mode", "on", "--poll", "100"]
     else:
         # The experts stay in RAM with a cache of the busiest ones on the card. Part 2 of the model is read from disk as needed.
         a += ["-dev", (dev or "none") if dev is not None else ",".join(f"CUDA{i}" for i in range(max(1, len(cards)))), "-ngl", "99", "--n-cpu-moe", "40", "--fit", "off", "--moe-cache-mib", str(p["cache"]),
               "--load-mode", "mmap", "--lazy-mode", "on", "--poll", "100"]
+    if key == "full":
+        if use_ple():
+            a += ["--ple", ple()]
         if p.get("split"):
             a += ["-ts", p["split"]]
         if p["mtp"]:
@@ -366,7 +425,7 @@ def step_down():
     if config.ENGINE:                                    # this PC's own settings are never changed by the app
         return False
     n = int(config.settings().get("engine_step") or 0)
-    if n >= LAST_STEP + (1 if chosen() == "full" and pair() else 0):
+    if n >= LAST_STEP + (1 if chosen() == "full" and (on_cards() or pair()) else 0):
         return False
     config.save_setting("engine_step", n + 1)
     return True

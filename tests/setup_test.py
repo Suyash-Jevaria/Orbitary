@@ -106,7 +106,56 @@ engine.gpus = lambda: two(4, 6)
 engine.NOW["on"] = ""
 check("a second card that's too small is left out", "-ts" not in engine.args() and engine.ENV["CUDA_VISIBLE_DEVICES"] == "1")
 engine.gpus = lambda: two(6, 16)
-check("one big card is used alone", "-ts" not in engine.args() and engine.ENV["CUDA_VISIBLE_DEVICES"] == "1")
+check("6 + 16 GB: the 16 GB card holds the whole model alone", "-ts" not in engine.args() and engine.ENV["CUDA_VISIBLE_DEVICES"] == "1")
+
+# ---- every card mix (made up): whole model on the cards, experts in RAM, or one card
+whole = lambda a: val(a, "--load-mode") == "none" and "--n-cpu-moe" not in a
+inram = lambda a: "--n-cpu-moe" in a
+mix = lambda *cs: [{**card(g, u), "index": i, "name": f"Card {i}"} for i, (g, u) in enumerate(cs)]
+for name, cards, want in [
+        ("12 + 6 GB: whole model on both, 6 GB first, the measured split", mix((12, 500), (6, 500)),
+         lambda a: whole(a) and val(a, "-ts") == "10,32" and engine.ENV["CUDA_VISIBLE_DEVICES"] == "1,0" and val(a, "-c") == "65536"),
+        ("12 + 6 GB, screen keeps 3 GB busy: experts in RAM on the 12 GB card", mix((12, 500), (6, 3000)),
+         lambda a: inram(a) and "-ts" not in a and engine.ENV["CUDA_VISIBLE_DEVICES"] == "0"),
+        ("12 + 8 GB: whole model on both", mix((12, 500), (8, 500)), lambda a: whole(a) and engine.ENV["CUDA_VISIBLE_DEVICES"] == "1,0"),
+        ("12 + 6 + 4 GB: the two biggest", mix((12, 500), (6, 500), (4, 500)), lambda a: whole(a) and engine.ENV["CUDA_VISIBLE_DEVICES"] == "1,0"),
+        ("24 GB: whole model, one card", mix((24, 500)), lambda a: whole(a) and "-ts" not in a and engine.ENV["CUDA_VISIBLE_DEVICES"] == "0"),
+        ("16 GB: whole model, one card", mix((16, 500)), lambda a: whole(a) and "-ts" not in a),
+        ("16 GB with the screen using 2.5 GB: experts in RAM", mix((16, 2500)), lambda a: inram(a)),
+        ("12 GB: experts in RAM with a cache", mix((12, 500)), lambda a: inram(a) and int(val(a, "--moe-cache-mib")) > 0),
+        ("8 GB: experts in RAM with a cache", mix((8, 500)), lambda a: inram(a) and int(val(a, "--moe-cache-mib")) > 0),
+        ("24 + 24 GB: one card is enough", mix((24, 500), (24, 500)), lambda a: whole(a) and engine.ENV["CUDA_VISIBLE_DEVICES"] == "0")]:
+    config.save_setting("engine_step", 0)
+    engine.gpus = lambda c=cards: c
+    a = engine.args()
+    check(name, want(a), " ".join(a[a.index("-ngl"):]))
+    n = 0
+    while engine.step_down():
+        n += 1
+    a = engine.args()
+    check(name.split(":")[0] + ": step_down ends with no cache", n >= engine.LAST_STEP and (not inram(a) or val(a, "--moe-cache-mib") == "0"))
+config.save_setting("engine_step", 0)
+engine.gpus = lambda: mix((24, 500))
+engine.step_down()
+check("whole model that doesn't load: tries experts in RAM next", inram(engine.args()))
+config.save_setting("engine_step", 0)
+check("8 GB RAM gets Light, 64 GB gets Full", (engine.recommend(card(12), 7.9), engine.recommend(card(12), 63.9)) == ("light", "full"))
+
+# ---- part 2 of Full missing
+f1, f2 = engine.MODELS["full"]["files"]
+saved = f1["path"], f2["path"]
+f1["path"], f2["path"] = os.path.join(tmp, "p1.gguf"), os.path.join(tmp, "p2.gguf")
+real_size = f1["size"]
+with open(f1["path"], "wb") as f:
+    f.write(b"x")
+f1["size"] = 1
+check("part 2 missing, no n-gram table: Full isn't installed", not engine.has_model("full") and not engine.use_ple())
+os.makedirs(os.path.dirname(engine.ple()), exist_ok=True)
+open(engine.ple(), "wb").close()
+check("part 2 missing, n-gram table there: Full runs with --ple", engine.has_model("full") and val(engine.args(), "--ple") == engine.ple())
+os.remove(engine.ple())
+check("without the n-gram table: no --ple", "--ple" not in engine.args())
+f1["size"], (f1["path"], f2["path"]) = real_size, saved
 engine.chosen = lambda: "light"
 engine.gpus = lambda: two(6, 6)
 check("Light uses one card", "-ts" not in engine.args() and engine.ENV["CUDA_VISIBLE_DEVICES"] == "0")
